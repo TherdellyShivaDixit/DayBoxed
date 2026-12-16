@@ -38,6 +38,7 @@ sealed class DriveSyncResult {
     data class Success(val count: Int, val message: String) : DriveSyncResult()
     data class AuthNeeded(val recoveryIntent: Intent) : DriveSyncResult()
     data class Error(val message: String) : DriveSyncResult()
+    data class NoBackup(val message: String) : DriveSyncResult()
 }
 
 /**
@@ -140,7 +141,9 @@ class GoogleDriveSyncManager(private val context: Context) {
                 }
             }
             if (payload == null) {
-                return@withContext DriveSyncResult.Error("No backup file found inside '$FOLDER_NAME'.") to null
+                return@withContext DriveSyncResult.NoBackup(
+                    "No backup file exists in '$FOLDER_NAME' yet."
+                ) to null
             }
             DriveSyncResult.Success(
                 payload.entries.size,
@@ -166,7 +169,7 @@ class GoogleDriveSyncManager(private val context: Context) {
 
         httpClient.newCall(request).execute().use { response ->
             checkUnauthorized(response.code)
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) throw IOException("Drive folder lookup failed (HTTP ${response.code}).")
             val json = JSONObject(response.body?.string().orEmpty())
             val files = json.optJSONArray("files") ?: return null
             return if (files.length() > 0) files.getJSONObject(0).optString("id") else null
@@ -188,7 +191,7 @@ class GoogleDriveSyncManager(private val context: Context) {
 
         httpClient.newCall(request).execute().use { response ->
             checkUnauthorized(response.code)
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) throw IOException("Drive folder creation failed (HTTP ${response.code}).")
             val json = JSONObject(response.body?.string().orEmpty())
             return json.optString("id").takeIf { it.isNotBlank() }
         }
@@ -205,7 +208,7 @@ class GoogleDriveSyncManager(private val context: Context) {
 
         httpClient.newCall(request).execute().use { response ->
             checkUnauthorized(response.code)
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) throw IOException("Drive backup lookup failed (HTTP ${response.code}).")
             val json = JSONObject(response.body?.string().orEmpty())
             val files = json.optJSONArray("files") ?: return null
             return if (files.length() > 0) files.getJSONObject(0).optString("id") else null

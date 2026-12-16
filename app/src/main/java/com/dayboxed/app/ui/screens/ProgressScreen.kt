@@ -63,7 +63,6 @@ fun ProgressScreen(
     profiles: List<ProfileEntity>,
     activeProfileId: String,
     onSelectProfile: (String) -> Unit,
-    onAddProfile: (String) -> Unit,
     onDateClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -98,8 +97,7 @@ fun ProgressScreen(
             ProfileSwitcherRow(
                 profiles = profiles,
                 selectedProfileId = activeProfileId,
-                onSelectProfile = onSelectProfile,
-                onAddProfile = onAddProfile
+                onSelectProfile = onSelectProfile
             )
         }
 

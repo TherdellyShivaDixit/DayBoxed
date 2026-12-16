@@ -16,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.ui.theme.LetterboxdGreen
@@ -28,12 +27,8 @@ fun ProfileSwitcherRow(
     profiles: List<ProfileEntity>,
     selectedProfileId: String,
     onSelectProfile: (String) -> Unit,
-    onAddProfile: (String) -> Unit,
-    showAddProfile: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    var showAddDialog by remember { mutableStateOf(false) }
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -52,23 +47,6 @@ fun ProfileSwitcherRow(
                 }
             )
         }
-        if (showAddProfile) {
-            FilterChip(
-                selected = false,
-                onClick = { showAddDialog = true },
-                label = { Text("+ New", color = TextPrimary, fontWeight = FontWeight.Medium) }
-            )
-        }
-    }
-
-    if (showAddProfile && showAddDialog) {
-        AddProfileDialog(
-            onDismiss = { showAddDialog = false },
-            onAddProfile = {
-                onAddProfile(it)
-                showAddDialog = false
-            }
-        )
     }
 }
 

@@ -127,7 +127,6 @@ fun DayBoxedApp(
                 profiles = profiles,
                 activeProfileId = activeProfileId,
                 onSelectProfile = viewModel::selectProfile,
-                onAddProfile = viewModel::addProfile,
                 onEntryClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
                 modifier = Modifier.padding(innerPadding)
             )
@@ -137,7 +136,6 @@ fun DayBoxedApp(
                 profiles = profiles,
                 activeProfileId = activeProfileId,
                 onSelectProfile = viewModel::selectProfile,
-                onAddProfile = viewModel::addProfile,
                 onDateClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
                 modifier = Modifier.padding(innerPadding)
             )

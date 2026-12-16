@@ -51,7 +51,6 @@ fun DiaryFeedScreen(
     profiles: List<ProfileEntity>,
     activeProfileId: String,
     onSelectProfile: (String) -> Unit,
-    onAddProfile: (String) -> Unit,
     onEntryClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -75,9 +74,7 @@ fun DiaryFeedScreen(
             ProfileSwitcherRow(
                 profiles = profiles,
                 selectedProfileId = activeProfileId,
-                onSelectProfile = onSelectProfile,
-                onAddProfile = onAddProfile,
-                showAddProfile = false
+                onSelectProfile = onSelectProfile
             )
         }
 

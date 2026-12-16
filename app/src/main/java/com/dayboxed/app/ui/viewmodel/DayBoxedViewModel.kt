@@ -99,23 +99,45 @@ class DayBoxedViewModel(
         )
         viewModelScope.launch {
             _settingsState.value = _settingsState.value.copy(isSyncing = true)
-            val restoreRes = repository.restoreFromDrive()
-            val message = when (restoreRes) {
-                is DriveSyncResult.Success -> restoreRes.message
+            val restoreResult = repository.restoreFromDrive()
+            when (restoreResult) {
+                is DriveSyncResult.Success,
+                is DriveSyncResult.NoBackup -> {
+                    when (val uploadResult = repository.syncToDrive()) {
+                        is DriveSyncResult.Success -> _settingsState.value = _settingsState.value.copy(
+                            isSyncing = false,
+                            lastSyncTimestamp = preferences.lastSyncTimestamp,
+                            statusMessage = if (restoreResult is DriveSyncResult.NoBackup) {
+                                "Connected $email. Backed up your existing diaries to My Diaries."
+                            } else {
+                                "Connected $email. Restored and synced your diaries to My Diaries."
+                            }
+                        )
+                        is DriveSyncResult.AuthNeeded -> _settingsState.value = _settingsState.value.copy(
+                            isSyncing = false,
+                            pendingAuthRecoveryIntent = uploadResult.recoveryIntent
+                        )
+                        is DriveSyncResult.Error -> _settingsState.value = _settingsState.value.copy(
+                            isSyncing = false,
+                            statusMessage = uploadResult.message
+                        )
+                        is DriveSyncResult.NoBackup -> _settingsState.value = _settingsState.value.copy(
+                            isSyncing = false,
+                            statusMessage = uploadResult.message
+                        )
+                    }
+                }
                 is DriveSyncResult.AuthNeeded -> {
                     _settingsState.value = _settingsState.value.copy(
                         isSyncing = false,
-                        pendingAuthRecoveryIntent = restoreRes.recoveryIntent
+                        pendingAuthRecoveryIntent = restoreResult.recoveryIntent
                     )
-                    return@launch
                 }
-                is DriveSyncResult.Error -> "Connected $email. Ready to back up to My Diaries."
+                is DriveSyncResult.Error -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    statusMessage = "Connected $email, but backup restore failed: ${restoreResult.message}"
+                )
             }
-            _settingsState.value = _settingsState.value.copy(
-                isSyncing = false,
-                lastSyncTimestamp = preferences.lastSyncTimestamp,
-                statusMessage = message
-            )
         }
     }
 
@@ -194,6 +216,9 @@ class DayBoxedViewModel(
                     is DriveSyncResult.Error -> _settingsState.value = _settingsState.value.copy(
                         statusMessage = result.message
                     )
+                    is DriveSyncResult.NoBackup -> _settingsState.value = _settingsState.value.copy(
+                        statusMessage = result.message
+                    )
                 }
             }
         }
@@ -216,6 +241,10 @@ class DayBoxedViewModel(
                     isSyncing = false,
                     statusMessage = res.message
                 )
+                is DriveSyncResult.NoBackup -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    statusMessage = res.message
+                )
             }
         }
     }
@@ -234,6 +263,10 @@ class DayBoxedViewModel(
                     pendingAuthRecoveryIntent = res.recoveryIntent
                 )
                 is DriveSyncResult.Error -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    statusMessage = res.message
+                )
+                is DriveSyncResult.NoBackup -> _settingsState.value = _settingsState.value.copy(
                     isSyncing = false,
                     statusMessage = res.message
                 )
