@@ -37,7 +37,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayboxed.app.data.local.DiaryEntry
+import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.domain.ProgressCalculator
+import com.dayboxed.app.ui.components.ProfileSwitcherRow
 import com.dayboxed.app.ui.components.RatingHistogram
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.HairlineBorder
@@ -58,6 +60,10 @@ private enum class ProgressPeriod { WEEK, MONTH }
 @Composable
 fun ProgressScreen(
     entries: List<DiaryEntry>,
+    profiles: List<ProfileEntity>,
+    activeProfileId: String,
+    onSelectProfile: (String) -> Unit,
+    onAddProfile: (String) -> Unit,
     onDateClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -74,8 +80,8 @@ fun ProgressScreen(
 
     val stats = remember(entries, period, currentWeekStart, currentMonth) {
         when (period) {
-            ProgressPeriod.WEEK -> ProgressCalculator.calculateForRange(entries, currentWeekStart, currentWeekEnd, today)
-            ProgressPeriod.MONTH -> ProgressCalculator.calculateForMonth(entries, currentMonth, today)
+            ProgressPeriod.WEEK -> ProgressCalculator.calculateForRange(entries, currentWeekStart, currentWeekEnd)
+            ProgressPeriod.MONTH -> ProgressCalculator.calculateForMonth(entries, currentMonth)
         }
     }
 
@@ -88,6 +94,15 @@ fun ProgressScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            ProfileSwitcherRow(
+                profiles = profiles,
+                selectedProfileId = activeProfileId,
+                onSelectProfile = onSelectProfile,
+                onAddProfile = onAddProfile
+            )
+        }
+
         item {
             Text(
                 text = "Progress",
@@ -175,7 +190,7 @@ fun ProgressScreen(
             }
         }
 
-        // Summary KPI Row (Average, Logged, Streak)
+        // Summary KPI Row
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -190,12 +205,6 @@ fun ProgressScreen(
                 StatTile(
                     label = "LOGGED",
                     value = "${stats.loggedCount}/${stats.totalDaysInPeriod}",
-                    accent = false,
-                    modifier = Modifier.weight(1f)
-                )
-                StatTile(
-                    label = "STREAK",
-                    value = "${stats.currentStreak}d",
                     accent = false,
                     modifier = Modifier.weight(1f)
                 )

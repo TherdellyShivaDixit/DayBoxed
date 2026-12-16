@@ -20,15 +20,21 @@ class AlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val prefs = AppPreferences(context)
-                val dao = DayBoxedDatabase.getInstance(context).diaryDao()
+                val database = DayBoxedDatabase.getInstance(context)
+                val dao = database.diaryDao()
+                val profileDao = database.profileDao()
                 val today = LocalDate.now()
 
                 when (action) {
                     AlarmScheduler.ACTION_NIGHT_REMINDER -> {
                         if (prefs.remindersEnabled) {
-                            val todayLog = dao.getEntryByDate(today.toString())
-                            if (todayLog == null) {
-                                NotificationHelper.showNightReminder(context, today)
+                            val profiles = profileDao.getAllProfilesOnce()
+                            val loggedProfileIds = dao.getEntriesByDateAcrossProfiles(today.toString())
+                                .map { it.profileId }
+                                .toSet()
+                            val unloggedProfiles = profiles.filterNot { it.id in loggedProfileIds }
+                            if (unloggedProfiles.isNotEmpty()) {
+                                NotificationHelper.showNightReminder(context, today, unloggedProfiles)
                             }
                         }
                     }
@@ -36,23 +42,32 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmScheduler.ACTION_MORNING_FALLBACK -> {
                         if (prefs.remindersEnabled) {
                             val yesterday = today.minusDays(1)
-                            val yesterdayLog = dao.getEntryByDate(yesterday.toString())
-                            if (yesterdayLog == null) {
-                                NotificationHelper.showMorningFallbackReminder(context, yesterday)
+                            val profiles = profileDao.getAllProfilesOnce()
+                            val loggedProfileIds = dao.getEntriesByDateAcrossProfiles(yesterday.toString())
+                                .map { it.profileId }
+                                .toSet()
+                            val unloggedProfiles = profiles.filterNot { it.id in loggedProfileIds }
+                            if (unloggedProfiles.isNotEmpty()) {
+                                NotificationHelper.showMorningFallbackReminder(context, yesterday, unloggedProfiles)
                             }
                         }
                     }
 
                     AlarmScheduler.ACTION_MEMORY_ALERT -> {
-                        if (prefs.memoryAlertEnabled) {
-                            val monthDay = String.format("%02d-%02d", today.monthValue, today.dayOfMonth)
-                            val pastEntries = dao.getPastYearsOnThisDay(monthDay, today.year.toString())
-                            val todayEntry = dao.getEntryByDate(today.toString())
-                            val memory = MemoryEngine.computeOnThisDayMemory(pastEntries, todayEntry)
-                            if (memory != null) {
-                                NotificationHelper.showOnThisDayMemoryNotification(context, memory, today)
-                            }
+                        val monthDay = String.format("%02d-%02d", today.monthValue, today.dayOfMonth)
+                        val pastEntries = dao.getAllPastYearsOnThisDay(monthDay, today.year.toString())
+                        val profiles = profileDao.getAllProfilesOnce()
+                        val todayEntries = dao.getEntriesByDateAcrossProfiles(today.toString())
+                            .associateBy { it.profileId }
+                        val memories = profiles.mapNotNull { profile ->
+                            val profilePastEntries = pastEntries.filter { it.profileId == profile.id }
+                            val memory = MemoryEngine.computeOnThisDayMemory(
+                                profilePastEntries,
+                                todayEntries[profile.id]
+                            )
+                            memory?.let { ProfileMemory(profile, it) }
                         }
+                        NotificationHelper.showOnThisDayMemoryNotification(context, memories, today)
                     }
                 }
 

@@ -8,12 +8,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.dayboxed.app.data.local.AppPreferences
 import com.dayboxed.app.data.local.DiaryEntry
+import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.data.remote.DriveSyncResult
 import com.dayboxed.app.data.repository.DiaryRepository
 import com.dayboxed.app.domain.MemoryEngine
 import com.dayboxed.app.domain.OnThisDayMemory
 import com.dayboxed.app.notifications.AlarmScheduler
 import com.dayboxed.app.notifications.NotificationHelper
+import com.dayboxed.app.notifications.ProfileMemory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,10 +29,14 @@ data class SettingsUiState(
     val connectedEmail: String? = null,
     val autoSyncEnabled: Boolean = true,
     val remindersEnabled: Boolean = true,
-    val memoryAlertEnabled: Boolean = true,
     val lastSyncTimestamp: Long = 0L,
+    val nightReminderHour: Int = 23,
+    val nightReminderMinute: Int = 0,
+    val morningReminderHour: Int = 5,
+    val morningReminderMinute: Int = 0,
     val isSyncing: Boolean = false,
     val statusMessage: String? = null,
+    val signInErrorCode: Int? = null,
     val pendingAuthRecoveryIntent: Intent? = null
 )
 
@@ -40,18 +46,23 @@ class DayBoxedViewModel(
     private val appContext: Context
 ) : ViewModel() {
 
+    val profiles: StateFlow<List<ProfileEntity>> = repository.profiles
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileEntity.DEFAULTS)
+
+    val activeProfileId: StateFlow<String> = repository.activeProfileId
     val allEntries: StateFlow<List<DiaryEntry>> = repository.allEntries
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val activeProfileEntries: StateFlow<List<DiaryEntry>> = repository.activeProfileEntries
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val onThisDayMemory: StateFlow<OnThisDayMemory?> = allEntries
+    val onThisDayMemory: StateFlow<OnThisDayMemory?> = activeProfileEntries
         .map { entries ->
             val today = LocalDate.now()
             val monthDay = String.format("%02d-%02d", today.monthValue, today.dayOfMonth)
-            val currentYear = today.year.toString()
             val pastMatches = entries.filter {
                 it.date.length == 10 &&
                     it.date.substring(5, 10) == monthDay &&
-                    it.date.substring(0, 4) < currentYear
+                    it.date.substring(0, 4) < today.year.toString()
             }
             val todayEntry = entries.firstOrNull { it.date == today.toString() }
             MemoryEngine.computeOnThisDayMemory(pastMatches, todayEntry)
@@ -70,22 +81,23 @@ class DayBoxedViewModel(
             connectedEmail = account?.email,
             autoSyncEnabled = preferences.autoSyncEnabled,
             remindersEnabled = preferences.remindersEnabled,
-            memoryAlertEnabled = preferences.memoryAlertEnabled,
-            lastSyncTimestamp = preferences.lastSyncTimestamp
+            lastSyncTimestamp = preferences.lastSyncTimestamp,
+            nightReminderHour = preferences.nightReminderHour,
+            nightReminderMinute = preferences.nightReminderMinute,
+            morningReminderHour = preferences.morningReminderHour,
+            morningReminderMinute = preferences.morningReminderMinute
         )
     }
 
-    fun getGoogleSignInIntent(): Intent {
-        return repository.driveSyncManager.getSignInClient().signInIntent
-    }
+    fun getGoogleSignInIntent(): Intent = repository.driveSyncManager.getSignInClient().signInIntent
 
     fun onGoogleSignInSuccess(email: String?) {
         preferences.connectedEmail = email
         _settingsState.value = _settingsState.value.copy(
             connectedEmail = email,
+            signInErrorCode = null,
             statusMessage = "Connected $email. Checking My Diaries for existing backup..."
         )
-        // Automatically restore any cloud backup on a new phone, then sync local changes up
         viewModelScope.launch {
             _settingsState.value = _settingsState.value.copy(isSyncing = true)
             val restoreRes = repository.restoreFromDrive()
@@ -108,8 +120,11 @@ class DayBoxedViewModel(
         }
     }
 
-    fun onGoogleSignInFailed(message: String) {
-        _settingsState.value = _settingsState.value.copy(statusMessage = message)
+    fun onGoogleSignInFailed(message: String, errorCode: Int? = null) {
+        _settingsState.value = _settingsState.value.copy(
+            statusMessage = message,
+            signInErrorCode = errorCode
+        )
     }
 
     fun signOutGoogle() {
@@ -122,34 +137,65 @@ class DayBoxedViewModel(
         }
     }
 
-    fun saveEntry(date: String, note: String, rating: Float) {
+    fun saveEntry(profileId: String, date: String, note: String, rating: Float) {
         viewModelScope.launch {
-            repository.saveEntry(date, note, rating)
-            val today = LocalDate.now()
-            if (date == today.toString()) {
-                NotificationManagerCompat.from(appContext).cancel(NotificationHelper.NOTIF_ID_NIGHT)
-            } else if (date == today.minusDays(1).toString()) {
-                NotificationManagerCompat.from(appContext).cancel(NotificationHelper.NOTIF_ID_MORNING)
+            repository.saveEntry(profileId, date, note, rating)
+            val unloggedProfiles = repository.getUnloggedProfiles(date)
+            if (unloggedProfiles.isEmpty()) {
+                val dateValue = LocalDate.parse(date)
+                if (dateValue == LocalDate.now()) {
+                    NotificationManagerCompat.from(appContext).cancel(NotificationHelper.NOTIF_ID_NIGHT)
+                } else if (dateValue == LocalDate.now().minusDays(1)) {
+                    NotificationManagerCompat.from(appContext).cancel(NotificationHelper.NOTIF_ID_MORNING)
+                }
             }
             if (preferences.autoSyncEnabled && repository.driveSyncManager.getLastSignedInAccount() != null) {
                 val res = repository.syncToDrive()
                 if (res is DriveSyncResult.Success) {
-                    _settingsState.value = _settingsState.value.copy(
-                        lastSyncTimestamp = preferences.lastSyncTimestamp
-                    )
+                    _settingsState.value = _settingsState.value.copy(lastSyncTimestamp = preferences.lastSyncTimestamp)
                 }
             }
         }
     }
 
-    fun deleteEntry(date: String) {
+    fun deleteEntry(profileId: String, date: String) {
         viewModelScope.launch {
-            repository.deleteEntry(date)
+            repository.deleteEntry(profileId, date)
             if (preferences.autoSyncEnabled && repository.driveSyncManager.getLastSignedInAccount() != null) {
                 repository.syncToDrive()
-                _settingsState.value = _settingsState.value.copy(
-                    lastSyncTimestamp = preferences.lastSyncTimestamp
-                )
+                _settingsState.value = _settingsState.value.copy(lastSyncTimestamp = preferences.lastSyncTimestamp)
+            }
+        }
+    }
+
+    fun selectProfile(id: String) {
+        viewModelScope.launch { repository.selectProfile(id) }
+    }
+
+    fun addProfile(name: String) {
+        viewModelScope.launch {
+            repository.addProfile(name)?.let { repository.selectProfile(it.id) }
+        }
+    }
+
+    fun deleteCustomProfile(id: String) {
+        viewModelScope.launch {
+            val deleted = repository.deleteCustomProfile(id)
+            if (deleted && preferences.autoSyncEnabled &&
+                repository.driveSyncManager.getLastSignedInAccount() != null
+            ) {
+                when (val result = repository.syncToDrive()) {
+                    is DriveSyncResult.Success -> _settingsState.value = _settingsState.value.copy(
+                        lastSyncTimestamp = preferences.lastSyncTimestamp,
+                        statusMessage = result.message
+                    )
+                    is DriveSyncResult.AuthNeeded -> _settingsState.value = _settingsState.value.copy(
+                        pendingAuthRecoveryIntent = result.recoveryIntent
+                    )
+                    is DriveSyncResult.Error -> _settingsState.value = _settingsState.value.copy(
+                        statusMessage = result.message
+                    )
+                }
             }
         }
     }
@@ -158,25 +204,19 @@ class DayBoxedViewModel(
         viewModelScope.launch {
             _settingsState.value = _settingsState.value.copy(isSyncing = true, statusMessage = null)
             when (val res = repository.syncToDrive()) {
-                is DriveSyncResult.Success -> {
-                    _settingsState.value = _settingsState.value.copy(
-                        isSyncing = false,
-                        lastSyncTimestamp = preferences.lastSyncTimestamp,
-                        statusMessage = res.message
-                    )
-                }
-                is DriveSyncResult.AuthNeeded -> {
-                    _settingsState.value = _settingsState.value.copy(
-                        isSyncing = false,
-                        pendingAuthRecoveryIntent = res.recoveryIntent
-                    )
-                }
-                is DriveSyncResult.Error -> {
-                    _settingsState.value = _settingsState.value.copy(
-                        isSyncing = false,
-                        statusMessage = res.message
-                    )
-                }
+                is DriveSyncResult.Success -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    lastSyncTimestamp = preferences.lastSyncTimestamp,
+                    statusMessage = res.message
+                )
+                is DriveSyncResult.AuthNeeded -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    pendingAuthRecoveryIntent = res.recoveryIntent
+                )
+                is DriveSyncResult.Error -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    statusMessage = res.message
+                )
             }
         }
     }
@@ -185,25 +225,19 @@ class DayBoxedViewModel(
         viewModelScope.launch {
             _settingsState.value = _settingsState.value.copy(isSyncing = true, statusMessage = null)
             when (val res = repository.restoreFromDrive()) {
-                is DriveSyncResult.Success -> {
-                    _settingsState.value = _settingsState.value.copy(
-                        isSyncing = false,
-                        lastSyncTimestamp = preferences.lastSyncTimestamp,
-                        statusMessage = res.message
-                    )
-                }
-                is DriveSyncResult.AuthNeeded -> {
-                    _settingsState.value = _settingsState.value.copy(
-                        isSyncing = false,
-                        pendingAuthRecoveryIntent = res.recoveryIntent
-                    )
-                }
-                is DriveSyncResult.Error -> {
-                    _settingsState.value = _settingsState.value.copy(
-                        isSyncing = false,
-                        statusMessage = res.message
-                    )
-                }
+                is DriveSyncResult.Success -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    lastSyncTimestamp = preferences.lastSyncTimestamp,
+                    statusMessage = res.message
+                )
+                is DriveSyncResult.AuthNeeded -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    pendingAuthRecoveryIntent = res.recoveryIntent
+                )
+                is DriveSyncResult.Error -> _settingsState.value = _settingsState.value.copy(
+                    isSyncing = false,
+                    statusMessage = res.message
+                )
             }
         }
     }
@@ -223,36 +257,61 @@ class DayBoxedViewModel(
         AlarmScheduler.scheduleAllDailyAlarms(appContext)
     }
 
-    fun setMemoryAlertEnabled(enabled: Boolean) {
-        preferences.memoryAlertEnabled = enabled
-        _settingsState.value = _settingsState.value.copy(memoryAlertEnabled = enabled)
+    fun setNightReminderTime(hour: Int, minute: Int) {
+        preferences.nightReminderHour = hour
+        preferences.nightReminderMinute = minute
+        _settingsState.value = _settingsState.value.copy(nightReminderHour = hour, nightReminderMinute = minute)
+        AlarmScheduler.scheduleAllDailyAlarms(appContext)
+    }
+
+    fun setMorningReminderTime(hour: Int, minute: Int) {
+        preferences.morningReminderHour = hour
+        preferences.morningReminderMinute = minute
+        _settingsState.value = _settingsState.value.copy(morningReminderHour = hour, morningReminderMinute = minute)
         AlarmScheduler.scheduleAllDailyAlarms(appContext)
     }
 
     fun sendTestReminderNotification() {
-        NotificationHelper.showNightReminder(appContext, LocalDate.now())
+        viewModelScope.launch {
+            NotificationHelper.showNightReminder(
+                appContext,
+                LocalDate.now(),
+                repository.getUnloggedProfiles(LocalDate.now().toString())
+            )
+        }
     }
 
     fun sendTestMemoryNotification() {
         viewModelScope.launch {
-            val memory = repository.getOnThisDayMemory()
+            val profile = profiles.value.firstOrNull { it.id == activeProfileId.value }
+                ?: ProfileEntity.DEFAULTS.first()
+            val memory = repository.getOnThisDayMemory(profile.id)
             if (memory != null) {
-                NotificationHelper.showOnThisDayMemoryNotification(appContext, memory, LocalDate.now())
+                NotificationHelper.showOnThisDayMemoryNotification(
+                    appContext,
+                    listOf(ProfileMemory(profile, memory)),
+                    LocalDate.now()
+                )
             } else {
-                // Sample preview if the user hasn't logged a previous year on this date yet
+                val today = LocalDate.now()
                 val sample = OnThisDayMemory(
                     highestRating = 4.5f,
                     topEntries = listOf(
                         DiaryEntry(
-                            date = LocalDate.now().minusYears(1).toString(),
+                            date = today.minusYears(1).toString(),
                             note = "Sample preview: Log entries across years to see your highest-rated memory here.",
-                            rating = 4.5f
+                            rating = 4.5f,
+                            profileId = profile.id
                         )
                     ),
                     totalPastYears = 1,
                     todayEntry = null
                 )
-                NotificationHelper.showOnThisDayMemoryNotification(appContext, sample, LocalDate.now())
+                NotificationHelper.showOnThisDayMemoryNotification(
+                    appContext,
+                    listOf(ProfileMemory(profile, sample)),
+                    today
+                )
             }
         }
     }

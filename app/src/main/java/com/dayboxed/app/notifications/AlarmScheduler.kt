@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.dayboxed.app.data.local.AppPreferences
 import java.util.Calendar
 
 object AlarmScheduler {
@@ -18,26 +19,40 @@ object AlarmScheduler {
     private const val REQ_MORNING_FALLBACK = 2003
 
     // Daily schedule constants
-    const val NIGHT_HOUR = 23
-    const val NIGHT_MINUTE = 0
-
     const val MEMORY_HOUR = 3
     const val MEMORY_MINUTE = 0
 
-    const val MORNING_HOUR = 5
-    const val MORNING_MINUTE = 0
-
     fun scheduleAllDailyAlarms(context: Context) {
-        scheduleDailyExactAlarm(context, ACTION_NIGHT_REMINDER, REQ_NIGHT_REMINDER, NIGHT_HOUR, NIGHT_MINUTE)
+        val preferences = AppPreferences(context)
+        scheduleDailyExactAlarm(
+            context,
+            ACTION_NIGHT_REMINDER,
+            REQ_NIGHT_REMINDER,
+            preferences.nightReminderHour,
+            preferences.nightReminderMinute
+        )
         scheduleDailyExactAlarm(context, ACTION_MEMORY_ALERT, REQ_MEMORY_ALERT, MEMORY_HOUR, MEMORY_MINUTE)
-        scheduleDailyExactAlarm(context, ACTION_MORNING_FALLBACK, REQ_MORNING_FALLBACK, MORNING_HOUR, MORNING_MINUTE)
+        scheduleDailyExactAlarm(
+            context,
+            ACTION_MORNING_FALLBACK,
+            REQ_MORNING_FALLBACK,
+            preferences.morningReminderHour,
+            preferences.morningReminderMinute
+        )
     }
 
     fun scheduleNextForAction(context: Context, action: String) {
+        val preferences = AppPreferences(context)
         when (action) {
-            ACTION_NIGHT_REMINDER -> scheduleDailyExactAlarm(context, action, REQ_NIGHT_REMINDER, NIGHT_HOUR, NIGHT_MINUTE)
+            ACTION_NIGHT_REMINDER -> scheduleDailyExactAlarm(
+                context, action, REQ_NIGHT_REMINDER,
+                preferences.nightReminderHour, preferences.nightReminderMinute
+            )
             ACTION_MEMORY_ALERT -> scheduleDailyExactAlarm(context, action, REQ_MEMORY_ALERT, MEMORY_HOUR, MEMORY_MINUTE)
-            ACTION_MORNING_FALLBACK -> scheduleDailyExactAlarm(context, action, REQ_MORNING_FALLBACK, MORNING_HOUR, MORNING_MINUTE)
+            ACTION_MORNING_FALLBACK -> scheduleDailyExactAlarm(
+                context, action, REQ_MORNING_FALLBACK,
+                preferences.morningReminderHour, preferences.morningReminderMinute
+            )
         }
     }
 

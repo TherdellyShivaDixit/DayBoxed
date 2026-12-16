@@ -20,9 +20,25 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_REMINDERS_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_REMINDERS_ENABLED, value).apply()
 
-    var memoryAlertEnabled: Boolean
-        get() = prefs.getBoolean(KEY_MEMORY_ALERT_ENABLED, true)
-        set(value) = prefs.edit().putBoolean(KEY_MEMORY_ALERT_ENABLED, value).apply()
+    var activeProfileId: String
+        get() = prefs.getString(KEY_ACTIVE_PROFILE_ID, ProfileEntity.ID_PERSONAL) ?: ProfileEntity.ID_PERSONAL
+        set(value) = prefs.edit().putString(KEY_ACTIVE_PROFILE_ID, value).apply()
+
+    var nightReminderHour: Int
+        get() = prefs.getInt(KEY_NIGHT_REMINDER_HOUR, 23)
+        set(value) = prefs.edit().putInt(KEY_NIGHT_REMINDER_HOUR, value).apply()
+
+    var nightReminderMinute: Int
+        get() = prefs.getInt(KEY_NIGHT_REMINDER_MINUTE, 0)
+        set(value) = prefs.edit().putInt(KEY_NIGHT_REMINDER_MINUTE, value).apply()
+
+    var morningReminderHour: Int
+        get() = prefs.getInt(KEY_MORNING_REMINDER_HOUR, 5)
+        set(value) = prefs.edit().putInt(KEY_MORNING_REMINDER_HOUR, value).apply()
+
+    var morningReminderMinute: Int
+        get() = prefs.getInt(KEY_MORNING_REMINDER_MINUTE, 0)
+        set(value) = prefs.edit().putInt(KEY_MORNING_REMINDER_MINUTE, value).apply()
 
     var connectedEmail: String?
         get() = prefs.getString(KEY_CONNECTED_EMAIL, null)
@@ -32,7 +48,11 @@ class AppPreferences(context: Context) {
         private const val KEY_AUTO_SYNC = "auto_sync_enabled"
         private const val KEY_LAST_SYNC = "last_sync_timestamp"
         private const val KEY_REMINDERS_ENABLED = "reminders_enabled"
-        private const val KEY_MEMORY_ALERT_ENABLED = "memory_alert_enabled"
         private const val KEY_CONNECTED_EMAIL = "connected_email"
+        private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
+        private const val KEY_NIGHT_REMINDER_HOUR = "night_reminder_hour"
+        private const val KEY_NIGHT_REMINDER_MINUTE = "night_reminder_minute"
+        private const val KEY_MORNING_REMINDER_HOUR = "morning_reminder_hour"
+        private const val KEY_MORNING_REMINDER_MINUTE = "morning_reminder_minute"
     }
 }

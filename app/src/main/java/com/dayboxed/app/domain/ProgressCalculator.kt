@@ -9,8 +9,7 @@ data class PeriodStats(
     val loggedCount: Int,
     val totalDaysInPeriod: Int,
     val averageRating: Float?,
-    val histogram: Map<Float, Int>, // Keys: 0.0f, 0.5f, 1.0f ... 5.0f
-    val currentStreak: Int
+    val histogram: Map<Float, Int> // Keys: 0.0f, 0.5f, 1.0f ... 5.0f
 )
 
 object ProgressCalculator {
@@ -20,8 +19,7 @@ object ProgressCalculator {
     fun calculateForRange(
         allEntries: List<DiaryEntry>,
         startDate: LocalDate,
-        endDate: LocalDate,
-        today: LocalDate = LocalDate.now()
+        endDate: LocalDate
     ): PeriodStats {
         val startStr = startDate.toString()
         val endStr = endDate.toString()
@@ -44,32 +42,18 @@ object ProgressCalculator {
             loggedCount = filtered.size,
             totalDaysInPeriod = totalDays,
             averageRating = avg,
-            histogram = histogram,
-            currentStreak = calculateStreak(allEntries, today)
+            histogram = histogram
         )
     }
 
     fun calculateForMonth(
         allEntries: List<DiaryEntry>,
-        yearMonth: YearMonth,
-        today: LocalDate = LocalDate.now()
+        yearMonth: YearMonth
     ): PeriodStats {
         return calculateForRange(
             allEntries = allEntries,
             startDate = yearMonth.atDay(1),
-            endDate = yearMonth.atEndOfMonth(),
-            today = today
+            endDate = yearMonth.atEndOfMonth()
         )
-    }
-
-    fun calculateStreak(allEntries: List<DiaryEntry>, today: LocalDate = LocalDate.now()): Int {
-        val loggedDates = allEntries.map { it.date }.toHashSet()
-        var cursor = if (loggedDates.contains(today.toString())) today else today.minusDays(1)
-        var streak = 0
-        while (loggedDates.contains(cursor.toString())) {
-            streak++
-            cursor = cursor.minusDays(1)
-        }
-        return streak
     }
 }

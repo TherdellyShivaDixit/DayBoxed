@@ -1,0 +1,5 @@
+app/dayboxed-debug.keystore
+**/build/
+.gradle/
+.kotlin/
+local.properties

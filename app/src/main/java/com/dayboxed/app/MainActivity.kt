@@ -23,6 +23,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: DayBoxedViewModel
     private val pendingLaunchDate = mutableStateOf<String?>(null)
+    private val pendingLaunchProfileId = mutableStateOf<String?>(null)
     private val pendingOpenComposer = mutableStateOf(false)
 
     private val notificationPermissionLauncher = registerForActivityResult(
@@ -51,9 +52,11 @@ class MainActivity : ComponentActivity() {
                 DayBoxedApp(
                     viewModel = viewModel,
                     pendingLaunchDate = pendingLaunchDate.value,
+                    pendingLaunchProfileId = pendingLaunchProfileId.value,
                     pendingOpenComposer = pendingOpenComposer.value,
                     onLaunchIntentConsumed = {
                         pendingLaunchDate.value = null
+                        pendingLaunchProfileId.value = null
                         pendingOpenComposer.value = false
                     }
                 )
@@ -71,8 +74,10 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         val openComposer = intent.getBooleanExtra(NotificationHelper.EXTRA_OPEN_COMPOSER, false)
         val targetDate = intent.getStringExtra(NotificationHelper.EXTRA_TARGET_DATE)
+        val targetProfileId = intent.getStringExtra(NotificationHelper.EXTRA_TARGET_PROFILE_ID)
         if (openComposer) {
             pendingLaunchDate.value = targetDate
+            pendingLaunchProfileId.value = targetProfileId
             pendingOpenComposer.value = true
         }
     }

@@ -21,7 +21,24 @@ android {
         }
     }
 
+    signingConfigs {
+        if (file("dayboxed-debug.keystore").exists()) {
+            getByName("debug") {
+                storeFile = file("dayboxed-debug.keystore")
+                storeType = "PKCS12"
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (file("dayboxed-debug.keystore").exists()) {
+                signingConfig = signingConfigs.getByName("debug")
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

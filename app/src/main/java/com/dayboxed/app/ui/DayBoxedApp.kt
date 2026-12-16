@@ -45,26 +45,34 @@ private enum class DayBoxedTab(val label: String, val icon: ImageVector) {
 fun DayBoxedApp(
     viewModel: DayBoxedViewModel,
     pendingLaunchDate: String?,
+    pendingLaunchProfileId: String?,
     pendingOpenComposer: Boolean,
     onLaunchIntentConsumed: () -> Unit
 ) {
-    val entries by viewModel.allEntries.collectAsStateWithLifecycle()
+    val entries by viewModel.activeProfileEntries.collectAsStateWithLifecycle()
+    val entriesAcrossProfiles by viewModel.allEntries.collectAsStateWithLifecycle()
+    val profiles by viewModel.profiles.collectAsStateWithLifecycle()
+    val activeProfileId by viewModel.activeProfileId.collectAsStateWithLifecycle()
     val memory by viewModel.onThisDayMemory.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
 
-    val entriesByDate = remember(entries) { entries.associateBy { it.date } }
+    val entriesByDate = remember(entriesAcrossProfiles) {
+        entriesAcrossProfiles.associateBy { it.profileId to it.date }
+    }
 
     var activeTab by remember { mutableStateOf(DayBoxedTab.DIARY) }
     var composerDate by remember { mutableStateOf<LocalDate?>(null) }
+    var composerProfileId by remember { mutableStateOf<String?>(null) }
 
     // Open composer pre-locked to yesterday/today when launched from a notification
-    LaunchedEffect(pendingOpenComposer, pendingLaunchDate) {
+    LaunchedEffect(pendingOpenComposer, pendingLaunchDate, pendingLaunchProfileId) {
         if (pendingOpenComposer) {
             val target = runCatching {
                 pendingLaunchDate?.let { LocalDate.parse(it) } ?: LocalDate.now()
             }.getOrDefault(LocalDate.now())
             activeTab = DayBoxedTab.DIARY
             composerDate = target
+            composerProfileId = pendingLaunchProfileId
             onLaunchIntentConsumed()
         }
     }
@@ -74,7 +82,10 @@ fun DayBoxedApp(
         floatingActionButton = {
             if (activeTab != DayBoxedTab.SETTINGS) {
                 FloatingActionButton(
-                    onClick = { composerDate = LocalDate.now() },
+                    onClick = {
+                        composerProfileId = null
+                        composerDate = LocalDate.now()
+                    },
                     containerColor = LetterboxdGreen,
                     contentColor = CharcoalBg,
                     shape = CircleShape
@@ -113,18 +124,27 @@ fun DayBoxedApp(
             DayBoxedTab.DIARY -> DiaryFeedScreen(
                 entries = entries,
                 memory = memory,
+                profiles = profiles,
+                activeProfileId = activeProfileId,
+                onSelectProfile = viewModel::selectProfile,
+                onAddProfile = viewModel::addProfile,
                 onEntryClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
                 modifier = Modifier.padding(innerPadding)
             )
 
             DayBoxedTab.PROGRESS -> ProgressScreen(
                 entries = entries,
+                profiles = profiles,
+                activeProfileId = activeProfileId,
+                onSelectProfile = viewModel::selectProfile,
+                onAddProfile = viewModel::addProfile,
                 onDateClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
                 modifier = Modifier.padding(innerPadding)
             )
 
             DayBoxedTab.SETTINGS -> SettingsScreen(
                 state = settingsState,
+                profiles = profiles,
                 viewModel = viewModel,
                 modifier = Modifier.padding(innerPadding)
             )
@@ -134,13 +154,15 @@ fun DayBoxedApp(
     composerDate?.let { date ->
         LogComposerSheet(
             initialDate = date,
+            profiles = profiles,
+            initialProfileId = composerProfileId ?: activeProfileId,
             allEntriesByDate = entriesByDate,
             onDismiss = { composerDate = null },
-            onSave = { dateStr, note, rating ->
-                viewModel.saveEntry(dateStr, note, rating)
+            onSave = { profileId, dateStr, note, rating ->
+                viewModel.saveEntry(profileId, dateStr, note, rating)
             },
-            onDelete = { dateStr ->
-                viewModel.deleteEntry(dateStr)
+            onDelete = { profileId, dateStr ->
+                viewModel.deleteEntry(profileId, dateStr)
             }
         )
     }

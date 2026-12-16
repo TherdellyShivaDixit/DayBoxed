@@ -28,8 +28,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayboxed.app.data.local.DiaryEntry
+import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.domain.OnThisDayMemory
 import com.dayboxed.app.ui.components.OnThisDayMemoryCard
+import com.dayboxed.app.ui.components.ProfileSwitcherRow
 import com.dayboxed.app.ui.components.StarRatingDisplay
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.HairlineBorder
@@ -46,6 +48,10 @@ import java.time.format.DateTimeFormatter
 fun DiaryFeedScreen(
     entries: List<DiaryEntry>,
     memory: OnThisDayMemory?,
+    profiles: List<ProfileEntity>,
+    activeProfileId: String,
+    onSelectProfile: (String) -> Unit,
+    onAddProfile: (String) -> Unit,
     onEntryClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -65,6 +71,15 @@ fun DiaryFeedScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item {
+            ProfileSwitcherRow(
+                profiles = profiles,
+                selectedProfileId = activeProfileId,
+                onSelectProfile = onSelectProfile,
+                onAddProfile = onAddProfile
+            )
+        }
+
         // Minimal Header
         item {
             Row(
