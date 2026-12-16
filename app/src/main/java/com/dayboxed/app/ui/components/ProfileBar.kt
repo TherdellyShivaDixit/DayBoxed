@@ -29,6 +29,7 @@ fun ProfileSwitcherRow(
     selectedProfileId: String,
     onSelectProfile: (String) -> Unit,
     onAddProfile: (String) -> Unit,
+    showAddProfile: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
@@ -51,14 +52,16 @@ fun ProfileSwitcherRow(
                 }
             )
         }
-        FilterChip(
-            selected = false,
-            onClick = { showAddDialog = true },
-            label = { Text("+ New", color = TextPrimary, fontWeight = FontWeight.Medium) }
-        )
+        if (showAddProfile) {
+            FilterChip(
+                selected = false,
+                onClick = { showAddDialog = true },
+                label = { Text("+ New", color = TextPrimary, fontWeight = FontWeight.Medium) }
+            )
+        }
     }
 
-    if (showAddDialog) {
+    if (showAddProfile && showAddDialog) {
         AddProfileDialog(
             onDismiss = { showAddDialog = false },
             onAddProfile = {

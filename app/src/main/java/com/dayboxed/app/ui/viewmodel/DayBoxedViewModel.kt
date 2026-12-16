@@ -15,7 +15,6 @@ import com.dayboxed.app.domain.MemoryEngine
 import com.dayboxed.app.domain.OnThisDayMemory
 import com.dayboxed.app.notifications.AlarmScheduler
 import com.dayboxed.app.notifications.NotificationHelper
-import com.dayboxed.app.notifications.ProfileMemory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -269,51 +268,6 @@ class DayBoxedViewModel(
         preferences.morningReminderMinute = minute
         _settingsState.value = _settingsState.value.copy(morningReminderHour = hour, morningReminderMinute = minute)
         AlarmScheduler.scheduleAllDailyAlarms(appContext)
-    }
-
-    fun sendTestReminderNotification() {
-        viewModelScope.launch {
-            NotificationHelper.showNightReminder(
-                appContext,
-                LocalDate.now(),
-                repository.getUnloggedProfiles(LocalDate.now().toString())
-            )
-        }
-    }
-
-    fun sendTestMemoryNotification() {
-        viewModelScope.launch {
-            val profile = profiles.value.firstOrNull { it.id == activeProfileId.value }
-                ?: ProfileEntity.DEFAULTS.first()
-            val memory = repository.getOnThisDayMemory(profile.id)
-            if (memory != null) {
-                NotificationHelper.showOnThisDayMemoryNotification(
-                    appContext,
-                    listOf(ProfileMemory(profile, memory)),
-                    LocalDate.now()
-                )
-            } else {
-                val today = LocalDate.now()
-                val sample = OnThisDayMemory(
-                    highestRating = 4.5f,
-                    topEntries = listOf(
-                        DiaryEntry(
-                            date = today.minusYears(1).toString(),
-                            note = "Sample preview: Log entries across years to see your highest-rated memory here.",
-                            rating = 4.5f,
-                            profileId = profile.id
-                        )
-                    ),
-                    totalPastYears = 1,
-                    todayEntry = null
-                )
-                NotificationHelper.showOnThisDayMemoryNotification(
-                    appContext,
-                    listOf(ProfileMemory(profile, sample)),
-                    today
-                )
-            }
-        }
     }
 
     class Factory(

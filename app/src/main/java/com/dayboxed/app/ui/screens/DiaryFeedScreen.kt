@@ -76,7 +76,8 @@ fun DiaryFeedScreen(
                 profiles = profiles,
                 selectedProfileId = activeProfileId,
                 onSelectProfile = onSelectProfile,
-                onAddProfile = onAddProfile
+                onAddProfile = onAddProfile,
+                showAddProfile = false
             )
         }
 

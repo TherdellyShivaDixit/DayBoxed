@@ -52,9 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -88,7 +86,6 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val exactAlarmsAllowed = remember(state) { AlarmScheduler.canScheduleExactAlarms(context) }
     var showNightTimePicker by remember { mutableStateOf(false) }
     var showMorningTimePicker by remember { mutableStateOf(false) }
@@ -265,15 +262,6 @@ fun SettingsScreen(
                             color = TextSecondary,
                             fontSize = 12.sp
                         )
-                        if (fingerprint != null) {
-                            OutlinedButton(
-                                onClick = { clipboard.setText(AnnotatedString(fingerprint)) },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Text("Copy SHA-1 Fingerprint", color = LetterboxdGreen)
-                            }
-                        }
                     }
                 }
 
@@ -386,23 +374,6 @@ fun SettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = HairlineBorder)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(
-                        onClick = viewModel::sendTestReminderNotification,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Test Log Alert", color = TextSecondary, fontSize = 12.sp)
-                    }
-                    OutlinedButton(
-                        onClick = viewModel::sendTestMemoryNotification,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Test Memory", color = TextSecondary, fontSize = 12.sp)
-                    }
-                }
             }
         }
     }
