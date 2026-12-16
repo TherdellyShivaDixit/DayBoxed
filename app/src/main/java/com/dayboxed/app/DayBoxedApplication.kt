@@ -1,0 +1,36 @@
+package com.dayboxed.app
+
+import android.app.Application
+import com.dayboxed.app.data.local.AppPreferences
+import com.dayboxed.app.data.local.DayBoxedDatabase
+import com.dayboxed.app.data.remote.GoogleDriveSyncManager
+import com.dayboxed.app.data.repository.DiaryRepository
+import com.dayboxed.app.notifications.AlarmScheduler
+import com.dayboxed.app.notifications.NotificationHelper
+
+class DayBoxedApplication : Application() {
+
+    lateinit var database: DayBoxedDatabase
+        private set
+    lateinit var preferences: AppPreferences
+        private set
+    lateinit var driveSyncManager: GoogleDriveSyncManager
+        private set
+    lateinit var repository: DiaryRepository
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        database = DayBoxedDatabase.getInstance(this)
+        preferences = AppPreferences(this)
+        driveSyncManager = GoogleDriveSyncManager(this)
+        repository = DiaryRepository(
+            dao = database.diaryDao(),
+            driveSyncManager = driveSyncManager,
+            preferences = preferences
+        )
+
+        NotificationHelper.createNotificationChannels(this)
+        AlarmScheduler.scheduleAllDailyAlarms(this)
+    }
+}

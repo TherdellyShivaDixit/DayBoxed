@@ -1,0 +1,38 @@
+package com.dayboxed.app.data.local
+
+import android.content.Context
+import android.content.SharedPreferences
+
+class AppPreferences(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("dayboxed_prefs", Context.MODE_PRIVATE)
+
+    var autoSyncEnabled: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_SYNC, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_SYNC, value).apply()
+
+    var lastSyncTimestamp: Long
+        get() = prefs.getLong(KEY_LAST_SYNC, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_SYNC, value).apply()
+
+    var remindersEnabled: Boolean
+        get() = prefs.getBoolean(KEY_REMINDERS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_REMINDERS_ENABLED, value).apply()
+
+    var memoryAlertEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MEMORY_ALERT_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_MEMORY_ALERT_ENABLED, value).apply()
+
+    var connectedEmail: String?
+        get() = prefs.getString(KEY_CONNECTED_EMAIL, null)
+        set(value) = prefs.edit().putString(KEY_CONNECTED_EMAIL, value).apply()
+
+    companion object {
+        private const val KEY_AUTO_SYNC = "auto_sync_enabled"
+        private const val KEY_LAST_SYNC = "last_sync_timestamp"
+        private const val KEY_REMINDERS_ENABLED = "reminders_enabled"
+        private const val KEY_MEMORY_ALERT_ENABLED = "memory_alert_enabled"
+        private const val KEY_CONNECTED_EMAIL = "connected_email"
+    }
+}
