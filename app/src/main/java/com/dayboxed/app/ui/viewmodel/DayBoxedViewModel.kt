@@ -264,7 +264,7 @@ class DayBoxedViewModel(
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return DayBoxedViewModel(repository, preferences, appContext)
+            return DayBoxedViewModel(repository, preferences, appContext) as T
         }
     }
 }
