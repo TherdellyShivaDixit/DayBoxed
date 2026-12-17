@@ -48,6 +48,10 @@ class HighRefreshRateController(
         requestBestModeForCurrentResolution()
     }
 
+    fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        if (hasWindowFocus) requestBestModeForCurrentResolution()
+    }
+
     private fun requestBestModeForCurrentResolution() {
         val display = activity.window.decorView.display ?: return
         val currentMode = display.mode ?: return

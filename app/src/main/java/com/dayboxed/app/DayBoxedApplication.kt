@@ -7,8 +7,14 @@ import com.dayboxed.app.data.remote.GoogleDriveSyncManager
 import com.dayboxed.app.data.repository.DiaryRepository
 import com.dayboxed.app.notifications.AlarmScheduler
 import com.dayboxed.app.notifications.NotificationHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class DayBoxedApplication : Application() {
+
+    private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     lateinit var database: DayBoxedDatabase
         private set
@@ -32,7 +38,9 @@ class DayBoxedApplication : Application() {
             preferences = preferences
         )
 
-        NotificationHelper.createNotificationChannels(this)
-        AlarmScheduler.scheduleAllDailyAlarms(this)
+        startupScope.launch {
+            NotificationHelper.createNotificationChannels(this@DayBoxedApplication)
+            AlarmScheduler.scheduleAllDailyAlarms(this@DayBoxedApplication)
+        }
     }
 }

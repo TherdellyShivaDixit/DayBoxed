@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
 import com.dayboxed.app.notifications.NotificationHelper
 import com.dayboxed.app.ui.DayBoxedApp
+import com.dayboxed.app.ui.components.HapticManager
 import com.dayboxed.app.ui.theme.DayBoxedTheme
 import com.dayboxed.app.ui.viewmodel.DayBoxedViewModel
 import java.util.Locale
@@ -47,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        HapticManager.getInstance(applicationContext)
         refreshRateController = HighRefreshRateController(this)
 
         enableEdgeToEdge(
@@ -92,6 +94,13 @@ class MainActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         refreshRateController.onConfigurationChanged()
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (::refreshRateController.isInitialized) {
+            refreshRateController.onWindowFocusChanged(hasWindowFocus)
+        }
     }
 
     private fun handleIntentExtras(intent: Intent?) {

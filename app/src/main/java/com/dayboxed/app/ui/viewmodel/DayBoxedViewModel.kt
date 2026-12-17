@@ -20,14 +20,17 @@ import com.dayboxed.app.domain.MemoryEngine
 import com.dayboxed.app.domain.OnThisDayMemory
 import com.dayboxed.app.notifications.AlarmScheduler
 import com.dayboxed.app.notifications.NotificationHelper
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -60,12 +63,14 @@ class DayBoxedViewModel(
     val selectedProfileId: StateFlow<String> = preferences.selectedProfileIdFlow()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "personal")
 
-    val allEntries: StateFlow<List<DiaryEntry>> = selectedProfileId
+    private val selectedEntries = selectedProfileId
         .flatMapLatest { profileId -> repository.observeEntriesFlow(profileId) }
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    val allEntries: StateFlow<List<DiaryEntry>> = selectedEntries
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val onThisDayMemory: StateFlow<OnThisDayMemory?> = selectedProfileId
-        .flatMapLatest { profileId -> repository.observeEntriesFlow(profileId) }
+    val onThisDayMemory: StateFlow<OnThisDayMemory?> = selectedEntries
         .map { entries ->
             val today = LocalDate.now()
             val monthDay = String.format("%02d-%02d", today.monthValue, today.dayOfMonth)
@@ -81,29 +86,40 @@ class DayBoxedViewModel(
             }
             MemoryEngine.computeOnThisDayMemory(pastMatches, todayEntry)
         }
+        .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _settingsState = MutableStateFlow(loadSettingsState())
     val settingsState: StateFlow<SettingsUiState> = _settingsState.asStateFlow()
 
+    init {
+        if (_settingsState.value.backupEnabled) {
+            refreshSignedInAccountInBackground()
+        }
+    }
+
     private fun loadSettingsState(): SettingsUiState {
         val backupEnabled = preferences.backupEnabled
-        val account = if (backupEnabled) {
-            repository.driveSyncManager.getLastSignedInAccount()
-        } else {
-            null
-        }
-        if (account == null && preferences.connectedEmail != null && !backupEnabled) {
+        if (!backupEnabled && preferences.connectedEmail != null) {
             preferences.connectedEmail = null
         }
         return SettingsUiState(
-            connectedEmail = if (backupEnabled) account?.email else null,
+            connectedEmail = if (backupEnabled) preferences.connectedEmail else null,
             backupEnabled = backupEnabled,
             remindersEnabled = preferences.remindersEnabled,
             memoryAlertEnabled = preferences.memoryAlertEnabled,
             languageTag = preferences.appLanguageTag,
             lastSyncTimestamp = preferences.lastSyncTimestamp
         )
+    }
+
+    private fun refreshSignedInAccountInBackground() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val email = repository.driveSyncManager.getLastSignedInAccount()?.email
+            _settingsState.update { state ->
+                if (state.backupEnabled) state.copy(connectedEmail = email) else state
+            }
+        }
     }
 
     fun getGoogleSignInIntent(): Intent {
