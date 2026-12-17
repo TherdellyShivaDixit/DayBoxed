@@ -13,15 +13,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.dayboxed.app.MainActivity
 import com.dayboxed.app.R
-import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.domain.OnThisDayMemory
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-
-data class ProfileMemory(
-    val profile: ProfileEntity,
-    val memory: OnThisDayMemory
-)
 
 object NotificationHelper {
 
@@ -34,118 +28,119 @@ object NotificationHelper {
 
     const val EXTRA_OPEN_COMPOSER = "extra_open_composer"
     const val EXTRA_TARGET_DATE = "extra_target_date"
-    const val EXTRA_TARGET_PROFILE_ID = "extra_target_profile_id"
 
     fun createNotificationChannels(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_REMINDERS,
-                "Daily Log Reminders",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Customizable end-of-day and morning missed-day log reminders"
-            }
-        )
-        manager.createNotificationChannel(
-            NotificationChannel(
-                CHANNEL_MEMORIES,
-                "On This Day Memories",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "3:00 AM daily flashbacks across your profiles"
-            }
-        )
+
+        val reminderChannel = NotificationChannel(
+            CHANNEL_REMINDERS,
+            "Daily Log Reminders",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "11:00 PM daily reminder and 5:00 AM missed-day follow-up"
+        }
+
+        val memoryChannel = NotificationChannel(
+            CHANNEL_MEMORIES,
+            "On This Day Memories",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "3:00 AM daily flashbacks showing your highest-rated past year"
+        }
+
+        manager.createNotificationChannel(reminderChannel)
+        manager.createNotificationChannel(memoryChannel)
     }
 
-    fun showNightReminder(context: Context, today: LocalDate, unloggedProfiles: List<ProfileEntity>) {
-        if (!canPostNotifications(context) || unloggedProfiles.isEmpty()) return
-        val names = unloggedProfiles.joinToString(", ") { it.name }
+    fun showNightReminder(context: Context, today: LocalDate) {
+        if (!canPostNotifications(context)) return
+
         val pendingIntent = buildLaunchIntent(
-            context,
-            NOTIF_ID_NIGHT,
+            context = context,
+            requestCode = NOTIF_ID_NIGHT,
             openComposer = true,
-            targetDate = today.toString(),
-            targetProfileId = unloggedProfiles.first().id
+            targetDate = today.toString()
         )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("How was your day?")
-            .setContentText("Still to log: $names")
+            .setContentText("Log a line and rate today out of 5 stars on DayBoxed.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
+
         NotificationManagerCompat.from(context).notify(NOTIF_ID_NIGHT, notification)
     }
 
-    fun showMorningFallbackReminder(
-        context: Context,
-        yesterday: LocalDate,
-        unloggedProfiles: List<ProfileEntity>
-    ) {
-        if (!canPostNotifications(context) || unloggedProfiles.isEmpty()) return
+    fun showMorningFallbackReminder(context: Context, yesterday: LocalDate) {
+        if (!canPostNotifications(context)) return
+
         val label = yesterday.format(DateTimeFormatter.ofPattern("MMM d"))
-        val names = unloggedProfiles.joinToString(", ") { it.name }
         val pendingIntent = buildLaunchIntent(
-            context,
-            NOTIF_ID_MORNING,
+            context = context,
+            requestCode = NOTIF_ID_MORNING,
             openComposer = true,
-            targetDate = yesterday.toString(),
-            targetProfileId = unloggedProfiles.first().id
+            targetDate = yesterday.toString()
         )
+
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Missed yesterday's log ($label)")
-            .setContentText("Still to log for $label: $names")
+            .setContentText("Tap to log and rate $label before the day gets busy.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
+
         NotificationManagerCompat.from(context).notify(NOTIF_ID_MORNING, notification)
     }
 
-    fun showOnThisDayMemoryNotification(
-        context: Context,
-        profileMemories: List<ProfileMemory>,
-        today: LocalDate
-    ) {
-        if (!canPostNotifications(context) || profileMemories.isEmpty()) return
-        val dateLabel = today.format(DateTimeFormatter.ofPattern("MMM d"))
-        val entries = profileMemories.flatMap { profileMemory ->
-            profileMemory.memory.topEntries.map { profileMemory.profile.name to it }
-        }
-        if (entries.isEmpty()) return
+    fun showOnThisDayMemoryNotification(context: Context, memory: OnThisDayMemory, today: LocalDate) {
+        if (!canPostNotifications(context)) return
 
-        val title = if (entries.size == 1) {
-            val (profileName, entry) = entries.first()
-            "On This Day • $profileName • ${entry.date.take(4)} • ${formatStarText(entry.rating)}"
-        } else {
-            "On This Day ($dateLabel) • ${entries.size} top memories"
-        }
-        val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
-        entries.forEach { (profileName, entry) ->
-            style.addLine("$profileName • ${entry.date.take(4)} (${formatStarText(entry.rating)}): ${entry.note}")
-        }
-        style.setSummaryText("Highest-rated memories for $dateLabel")
-        val summary = entries.joinToString(" | ") { (profile, entry) -> "$profile: ${entry.note}" }
+        val dateLabel = today.format(DateTimeFormatter.ofPattern("MMM d"))
+        val starString = formatStarText(memory.highestRating)
+
         val pendingIntent = buildLaunchIntent(
-            context,
-            NOTIF_ID_MEMORY,
+            context = context,
+            requestCode = NOTIF_ID_MEMORY,
             openComposer = false,
-            targetDate = null,
-            targetProfileId = null
+            targetDate = null
         )
+
+        val title = if (memory.topEntries.size > 1) {
+            "On This Day ($dateLabel) • ${memory.topEntries.size} tied at $starString"
+        } else {
+            val year = memory.topEntries.first().date.take(4)
+            "On This Day in $year • $starString"
+        }
+
+        val summaryLine = if (memory.topEntries.size == 1) {
+            memory.topEntries.first().note
+        } else {
+            memory.topEntries.joinToString(" | ") { "${it.date.take(4)}: ${it.note}" }
+        }
+
+        val style = NotificationCompat.InboxStyle().setBigContentTitle(title)
+        memory.topEntries.forEach { entry ->
+            val year = entry.date.take(4)
+            style.addLine("$year (${formatStarText(entry.rating)}): ${entry.note}")
+        }
+        style.setSummaryText("Highest-rated memory for $dateLabel")
+
         val notification = NotificationCompat.Builder(context, CHANNEL_MEMORIES)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(summary)
+            .setContentText(summaryLine)
             .setStyle(style)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
+
         NotificationManagerCompat.from(context).notify(NOTIF_ID_MEMORY, notification)
     }
 
@@ -163,14 +158,12 @@ object NotificationHelper {
         context: Context,
         requestCode: Int,
         openComposer: Boolean,
-        targetDate: String?,
-        targetProfileId: String?
+        targetDate: String?
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_OPEN_COMPOSER, openComposer)
             if (targetDate != null) putExtra(EXTRA_TARGET_DATE, targetDate)
-            if (targetProfileId != null) putExtra(EXTRA_TARGET_PROFILE_ID, targetProfileId)
         }
         return PendingIntent.getActivity(
             context,

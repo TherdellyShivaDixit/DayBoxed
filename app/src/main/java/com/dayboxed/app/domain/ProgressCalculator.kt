@@ -9,22 +9,25 @@ data class PeriodStats(
     val loggedCount: Int,
     val totalDaysInPeriod: Int,
     val averageRating: Float?,
-    val histogram: Map<Float, Int> // Keys: 0.0f, 0.5f, 1.0f ... 5.0f
+    val histogram: Map<Float, Int>, // Keys: 0.0f, 0.5f, 1.0f ... 5.0f
+    val currentStreak: Int
 )
 
 object ProgressCalculator {
 
-    val ALL_RATING_STEPS: List<Float> = (0..10).map { it / 2f }
+    /** 0.5f to 5.0f in 0.5 steps (0-star removed). */
+    val ALL_RATING_STEPS: List<Float> = (1..10).map { it / 2f }
 
     fun calculateForRange(
         allEntries: List<DiaryEntry>,
         startDate: LocalDate,
-        endDate: LocalDate
+        endDate: LocalDate,
+        today: LocalDate = LocalDate.now()
     ): PeriodStats {
         val startStr = startDate.toString()
         val endStr = endDate.toString()
         val filtered = allEntries
-            .filter { it.date >= startStr && it.date <= endStr }
+            .filter { it.date >= startStr && it.date <= endStr && it.status == "logged" }
             .sortedByDescending { it.date }
 
         val histogram = LinkedHashMap<Float, Int>()
@@ -42,18 +45,32 @@ object ProgressCalculator {
             loggedCount = filtered.size,
             totalDaysInPeriod = totalDays,
             averageRating = avg,
-            histogram = histogram
+            histogram = histogram,
+            currentStreak = calculateStreak(allEntries, today)
         )
     }
 
     fun calculateForMonth(
         allEntries: List<DiaryEntry>,
-        yearMonth: YearMonth
+        yearMonth: YearMonth,
+        today: LocalDate = LocalDate.now()
     ): PeriodStats {
         return calculateForRange(
             allEntries = allEntries,
             startDate = yearMonth.atDay(1),
-            endDate = yearMonth.atEndOfMonth()
+            endDate = yearMonth.atEndOfMonth(),
+            today = today
         )
+    }
+
+    fun calculateStreak(allEntries: List<DiaryEntry>, today: LocalDate = LocalDate.now()): Int {
+        val loggedDates = allEntries.filter { it.status == "logged" }.map { it.date }.toHashSet()
+        var cursor = if (loggedDates.contains(today.toString())) today else today.minusDays(1)
+        var streak = 0
+        while (loggedDates.contains(cursor.toString())) {
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        return streak
     }
 }

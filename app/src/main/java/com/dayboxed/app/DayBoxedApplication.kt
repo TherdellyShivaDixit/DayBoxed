@@ -25,7 +25,7 @@ class DayBoxedApplication : Application() {
         preferences = AppPreferences(this)
         driveSyncManager = GoogleDriveSyncManager(this)
         repository = DiaryRepository(
-            dao = database.diaryDao(),
+            diaryDao = database.diaryDao(),
             profileDao = database.profileDao(),
             driveSyncManager = driveSyncManager,
             preferences = preferences

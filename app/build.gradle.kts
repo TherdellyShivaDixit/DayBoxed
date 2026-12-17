@@ -22,29 +22,22 @@ android {
     }
 
     signingConfigs {
-        if (file("dayboxed-debug.keystore").exists()) {
-            getByName("debug") {
-                storeFile = file("dayboxed-debug.keystore")
-                storeType = "PKCS12"
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
-            }
+        getByName("debug").configure {
+            storeFile = file("app/dayboxed-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
         }
     }
 
     buildTypes {
-        debug {
-            if (file("dayboxed-debug.keystore").exists()) {
-                signingConfig = signingConfigs.getByName("debug")
-            }
-        }
-        release {
+        getByName("debug") {
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -53,7 +46,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
+    compilerOptions {
+        freeCompilerOptions = ["languageVersion": "17", "target": "jvm"]
         jvmTarget = "17"
     }
 

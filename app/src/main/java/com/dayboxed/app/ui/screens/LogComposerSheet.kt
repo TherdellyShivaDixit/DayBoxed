@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Delete
@@ -23,7 +21,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -48,7 +45,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayboxed.app.data.local.DiaryEntry
-import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.ui.components.InteractiveStarRatingPicker
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.DangerRed
@@ -70,23 +66,24 @@ private const val MAX_NOTE_CHARS = 200
 @Composable
 fun LogComposerSheet(
     initialDate: LocalDate,
-    profiles: List<ProfileEntity>,
-    initialProfileId: String,
-    allEntriesByDate: Map<Pair<String, String>, DiaryEntry>,
+    allEntriesByDate: Map<String, DiaryEntry>,
     onDismiss: () -> Unit,
-    onSave: (profileId: String, date: String, note: String, rating: Float) -> Unit,
-    onDelete: (profileId: String, date: String) -> Unit
+    onSave: (date: String, note: String, rating: Float) -> Unit,
+    onDelete: (date: String) -> Unit
 ) {
     var selectedDate by remember(initialDate) { mutableStateOf(initialDate) }
-    var selectedProfileId by remember(initialProfileId) { mutableStateOf(initialProfileId) }
-    val existingEntry = allEntriesByDate[selectedProfileId to selectedDate.toString()]
+    val existingEntry = allEntriesByDate[selectedDate.toString()]
 
     var note by remember { mutableStateOf(existingEntry?.note.orEmpty()) }
     var rating by remember { mutableFloatStateOf(existingEntry?.rating ?: 3.5f) }
     var showDatePicker by remember { mutableStateOf(false) }
 
+    // Determine if the selected date is a future date (planned) vs today/past (logged)
+    val isFutureDate = selectedDate > LocalDate.now()
+    val isPlannedEntry = existingEntry?.status == "planned"
+
     // Reload text & stars whenever the user changes the date in the composer
-    LaunchedEffect(selectedProfileId, selectedDate, existingEntry) {
+    LaunchedEffect(selectedDate, existingEntry) {
         note = existingEntry?.note.orEmpty()
         rating = existingEntry?.rating ?: 3.5f
     }
@@ -106,23 +103,6 @@ fun LogComposerSheet(
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 20.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                profiles.forEach { profile ->
-                    FilterChip(
-                        selected = selectedProfileId == profile.id,
-                        onClick = { selectedProfileId = profile.id },
-                        label = { Text(profile.name) }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             // Header + Date Picker Pill
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -130,7 +110,11 @@ fun LogComposerSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (existingEntry != null) "Edit Log" else "Log Day",
+                    text = when {
+                        isFutureDate -> "Plan Day"
+                        existingEntry != null -> "Edit Log"
+                        else -> "Log Day"
+                    },
                     color = TextPrimary,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold
@@ -164,7 +148,7 @@ fun LogComposerSheet(
                     if (existingEntry != null) {
                         IconButton(
                             onClick = {
-                                onDelete(selectedProfileId, selectedDate.toString())
+                                onDelete(selectedDate.toString())
                                 onDismiss()
                             }
                         ) {
@@ -179,38 +163,72 @@ fun LogComposerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Star Rating Header & Interactive Half-Star Picker
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "RATE THE DAY",
-                    color = TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp
-                )
-                Text(
-                    text = "${if (rating % 1f == 0f) rating.toInt() else rating} / 5",
-                    color = LetterboxdGreen,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+            // Future date indicator
+            if (isFutureDate) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Future date — will be saved as a planned target",
+                        color = LetterboxdGreen,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            InteractiveStarRatingPicker(
-                rating = rating,
-                onRatingChange = { rating = it },
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-
             Spacer(modifier = Modifier.height(18.dp))
+
+            // Star Rating Section - HIDDEN for planned entries (shows status instead)
+            if (!isPlannedEntry) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "RATE THE DAY",
+                        color = TextSecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "${if (rating % 1f == 0f) rating.toInt() else rating} / 5",
+                        color = LetterboxdGreen,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                InteractiveStarRatingPicker(
+                    rating = rating,
+                    onRatingChange = { rating = it },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    minRating = 0.5f
+                )
+
+                Spacer(modifier = Modifier.height(18.dp))
+            } else {
+                // Show planned status badge
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = "Planned — rating & trackers hidden until logged",
+                        color = TextMuted,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+            }
 
             // 200-character diary note input
             OutlinedTextField(
@@ -218,7 +236,7 @@ fun LogComposerSheet(
                 onValueChange = { if (it.length <= MAX_NOTE_CHARS) note = it },
                 placeholder = {
                     Text(
-                        text = "What happened today?",
+                        text = if (isFutureDate) "What's the plan?" else "What happened today?",
                         color = TextMuted,
                         fontSize = 14.sp
                     )
@@ -251,7 +269,7 @@ fun LogComposerSheet(
 
             Button(
                 onClick = {
-                    onSave(selectedProfileId, selectedDate.toString(), note.trim(), rating)
+                    onSave(selectedDate.toString(), note.trim(), rating)
                     onDismiss()
                 },
                 enabled = note.isNotBlank(),
@@ -267,7 +285,11 @@ fun LogComposerSheet(
                     .height(48.dp)
             ) {
                 Text(
-                    text = if (existingEntry != null) "Update Log" else "Save Log",
+                    text = when {
+                        isFutureDate -> "Save Plan"
+                        existingEntry != null -> "Update Log"
+                        else -> "Save Log"
+                    },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -284,7 +306,8 @@ fun LogComposerSheet(
             initialSelectedDateMillis = initialMillis,
             selectableDates = object : SelectableDates {
                 override fun isSelectableDate(utcTimeMillis: Long): Boolean {
-                    return utcTimeMillis <= todayMillis
+                    // Allow future dates for planning
+                    return true
                 }
             }
         )

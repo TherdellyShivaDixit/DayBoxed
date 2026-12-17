@@ -10,90 +10,69 @@ import com.dayboxed.app.data.remote.GoogleDriveSyncManager
 import com.dayboxed.app.domain.MemoryEngine
 import com.dayboxed.app.domain.OnThisDayMemory
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
-import java.util.UUID
 
 class DiaryRepository(
-    private val dao: DiaryDao,
+    private val diaryDao: DiaryDao,
     private val profileDao: ProfileDao,
     val driveSyncManager: GoogleDriveSyncManager,
     private val preferences: AppPreferences
 ) {
 
-    val profiles: Flow<List<ProfileEntity>> = profileDao.observeAllProfiles()
-    val allEntries: Flow<List<DiaryEntry>> = dao.observeAllEntries()
-    val activeProfileId = MutableStateFlow(preferences.activeProfileId)
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val activeProfileEntries: Flow<List<DiaryEntry>> = activeProfileId
-        .flatMapLatest(dao::observeEntriesForProfile)
+    // Observe all profiles
+    val allProfilesFlow: Flow<List<ProfileEntity>> = profileDao.observeAllProfiles()
 
-    suspend fun getEntry(profileId: String, date: String): DiaryEntry? = dao.getEntry(profileId, date)
+    // Observe entries for a specific profile
+    fun observeEntriesFlow(profileId: String): Flow<List<DiaryEntry>> = diaryDao.observeAllEntries(profileId)
 
-    suspend fun getUnloggedProfiles(date: String): List<ProfileEntity> {
-        val loggedProfileIds = dao.getEntriesByDateAcrossProfiles(date).map { it.profileId }.toSet()
-        return profileDao.getAllProfilesOnce().filterNot { it.id in loggedProfileIds }
-    }
+    suspend fun getEntry(profileId: String, date: String): DiaryEntry? = diaryDao.getEntryByDate(profileId, date)
 
     suspend fun saveEntry(profileId: String, date: String, note: String, rating: Float) {
-        val existing = dao.getEntry(profileId, date)
+        val existing = diaryDao.getEntryByDate(profileId, date)
         val now = System.currentTimeMillis()
-        dao.upsertEntry(
-            DiaryEntry(
-                date = date,
-                note = note.trim().take(200),
-                rating = (rating * 2f).toInt().coerceIn(0, 10) / 2f,
-                createdAt = existing?.createdAt ?: now,
-                updatedAt = now,
-                profileId = profileId
-            )
+
+        // Determine status: planned for future dates, logged for today/past
+        val today = LocalDate.now().toString()
+        val status = if (date > today) "planned" else "logged"
+
+        val entry = DiaryEntry(
+            profileId = profileId,
+            date = date,
+            note = note.trim().take(200),
+            rating = (rating * 2f).toInt().coerceIn(1, 10) / 2f, // min 0.5 stars (1 = 0.5*2)
+            createdAt = existing?.createdAt ?: now,
+            updatedAt = now,
+            status = status
         )
+        diaryDao.upsertEntry(entry)
     }
 
     suspend fun deleteEntry(profileId: String, date: String) {
-        dao.deleteEntry(profileId, date)
+        diaryDao.deleteByDate(profileId, date)
     }
 
-    suspend fun getOnThisDayMemory(
-        profileId: String = activeProfileId.value,
-        today: LocalDate = LocalDate.now()
-    ): OnThisDayMemory? {
+    // Profile management
+    suspend fun createProfile(profile: ProfileEntity) {
+        profileDao.upsertProfile(profile)
+    }
+
+    suspend fun deleteProfile(profileId: String) {
+        profileDao.deleteProfile(profileId)
+    }
+
+    suspend fun getOnThisDayMemory(profileId: String, today: LocalDate = LocalDate.now()): OnThisDayMemory? {
         val monthDay = String.format("%02d-%02d", today.monthValue, today.dayOfMonth)
-        val pastEntries = dao.getPastYearsOnThisDayForProfile(profileId, monthDay, today.year.toString())
-        val todayEntry = dao.getEntry(profileId, today.toString())
+        val pastEntries = diaryDao.getPastYearsOnThisDay(profileId, monthDay, today.year.toString())
+        val todayEntry = diaryDao.getEntryByDate(profileId, today.toString())
         return MemoryEngine.computeOnThisDayMemory(pastEntries, todayEntry)
     }
 
-    suspend fun selectProfile(id: String) {
-        if (profileDao.getAllProfilesOnce().any { it.id == id }) {
-            preferences.activeProfileId = id
-            activeProfileId.value = id
-        }
-    }
-
-    suspend fun addProfile(name: String): ProfileEntity? {
-        val normalizedName = name.trim().take(40)
-        if (normalizedName.isBlank()) return null
-        val profile = ProfileEntity(id = UUID.randomUUID().toString(), name = normalizedName)
-        profileDao.upsertProfile(profile)
-        return profile
-    }
-
-    suspend fun deleteCustomProfile(id: String): Boolean {
-        if (id == ProfileEntity.ID_PERSONAL || id == ProfileEntity.ID_PROFESSIONAL) return false
-        if (profileDao.getAllProfilesOnce().none { it.id == id }) return false
-        dao.deleteEntriesForProfile(id)
-        profileDao.deleteProfile(id)
-        if (activeProfileId.value == id) selectProfile(ProfileEntity.ID_PERSONAL)
-        return true
-    }
-
     suspend fun syncToDrive(): DriveSyncResult {
-        val allEntries = dao.getAllEntriesOnce()
-        val allProfiles = profileDao.getAllProfilesOnce()
-        val result = driveSyncManager.uploadBackup(allEntries, allProfiles)
+        // Get entries from ALL profiles for backup
+        val allEntries = diaryDao.getAllEntriesAcrossProfiles()
+        val result = driveSyncManager.uploadBackup(allEntries)
         if (result is DriveSyncResult.Success) {
             preferences.lastSyncTimestamp = System.currentTimeMillis()
         }
@@ -101,16 +80,17 @@ class DiaryRepository(
     }
 
     suspend fun restoreFromDrive(): DriveSyncResult {
-        val (result, payload) = driveSyncManager.downloadBackup()
-        if (result is DriveSyncResult.Success && payload != null) {
-            profileDao.insertProfilesIgnore(ProfileEntity.DEFAULTS)
-            profileDao.upsertProfiles(payload.profiles + ProfileEntity.DEFAULTS)
-            val entriesByKey = (dao.getAllEntriesOnce() + payload.entries)
-                .groupBy { it.profileId to it.date }
-            val merged = entriesByKey.values.map { entries ->
-                entries.maxBy { it.updatedAt }
+        val (result, remoteEntries) = driveSyncManager.downloadBackup()
+        if (result is DriveSyncResult.Success && remoteEntries != null) {
+            val localByProfileAndDate = diaryDao.getAllEntriesAcrossProfiles()
+                .associateBy { "${it.profileId}_${it.date}" }
+
+            val merged = remoteEntries.map { remote ->
+                val key = "${remote.profileId}_${remote.date}"
+                val local = localByProfileAndDate[key]
+                if (local != null && local.updatedAt > remote.updatedAt) local else remote
             }
-            dao.upsertAll(merged)
+            diaryDao.upsertAll(merged)
             preferences.lastSyncTimestamp = System.currentTimeMillis()
         }
         return result

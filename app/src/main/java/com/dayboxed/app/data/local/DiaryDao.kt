@@ -9,40 +9,31 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface DiaryDao {
 
-    @Query("SELECT * FROM diary_entries ORDER BY date DESC")
-    fun observeAllEntries(): Flow<List<DiaryEntry>>
+    @Query("SELECT * FROM diary_entries WHERE profileId = :profileId ORDER BY date DESC")
+    fun observeAllEntries(profileId: String): Flow<List<DiaryEntry>>
 
     @Query("SELECT * FROM diary_entries WHERE profileId = :profileId ORDER BY date DESC")
-    fun observeEntriesForProfile(profileId: String): Flow<List<DiaryEntry>>
-
-    @Query("SELECT * FROM diary_entries ORDER BY date DESC")
-    suspend fun getAllEntriesOnce(): List<DiaryEntry>
-
-    @Query("SELECT * FROM diary_entries WHERE date = :date")
-    suspend fun getEntriesByDateAcrossProfiles(date: String): List<DiaryEntry>
+    suspend fun getAllEntriesOnce(profileId: String): List<DiaryEntry>
 
     @Query("SELECT * FROM diary_entries WHERE profileId = :profileId AND date = :date LIMIT 1")
-    suspend fun getEntry(profileId: String, date: String): DiaryEntry?
+    suspend fun getEntryByDate(profileId: String, date: String): DiaryEntry?
 
-    @Query("SELECT * FROM diary_entries WHERE date BETWEEN :startDate AND :endDate ORDER BY date DESC")
-    fun observeEntriesBetween(startDate: String, endDate: String): Flow<List<DiaryEntry>>
+    @Query("SELECT * FROM diary_entries WHERE profileId = :profileId AND date BETWEEN :startDate AND :endDate ORDER BY date DESC")
+    fun observeEntriesBetween(profileId: String, startDate: String, endDate: String): Flow<List<DiaryEntry>>
 
-    @Query(
-        "SELECT * FROM diary_entries WHERE profileId = :profileId " +
-            "AND substr(date, 6, 5) = :monthDay AND substr(date, 1, 4) < :currentYear ORDER BY date DESC"
-    )
-    suspend fun getPastYearsOnThisDayForProfile(
-        profileId: String,
-        monthDay: String,
-        currentYear: String
-    ): List<DiaryEntry>
-
+    /**
+     * Fetches all entries from previous years matching the exact month-day ("MM-DD") for a specific profile.
+     */
     @Query(
         "SELECT * FROM diary_entries " +
-            "WHERE substr(date, 6, 5) = :monthDay AND substr(date, 1, 4) < :currentYear " +
+            "WHERE profileId = :profileId AND substr(date, 6, 5) = :monthDay AND substr(date, 1, 4) < :currentYear " +
             "ORDER BY date DESC"
     )
-    suspend fun getAllPastYearsOnThisDay(monthDay: String, currentYear: String): List<DiaryEntry>
+    suspend fun getPastYearsOnThisDay(profileId: String, monthDay: String, currentYear: String): List<DiaryEntry>
+
+    // For backup across all profiles
+    @Query("SELECT * FROM diary_entries ORDER BY date DESC")
+    suspend fun getAllEntriesAcrossProfiles(): List<DiaryEntry>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertEntry(entry: DiaryEntry)
@@ -51,8 +42,5 @@ interface DiaryDao {
     suspend fun upsertAll(entries: List<DiaryEntry>)
 
     @Query("DELETE FROM diary_entries WHERE profileId = :profileId AND date = :date")
-    suspend fun deleteEntry(profileId: String, date: String)
-
-    @Query("DELETE FROM diary_entries WHERE profileId = :profileId")
-    suspend fun deleteEntriesForProfile(profileId: String)
+    suspend fun deleteByDate(profileId: String, date: String)
 }

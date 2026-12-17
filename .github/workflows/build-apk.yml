@@ -24,27 +24,11 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build Debug APK
-        run: |
-          SETTINGS_FILE=$(find . -maxdepth 3 -name "settings.gradle.kts" | head -n 1)
-          if [ -z "$SETTINGS_FILE" ]; then
-            ZIP_FILE=$(find . -maxdepth 2 -name "*DayBoxed*.zip" | head -n 1)
-            if [ -n "$ZIP_FILE" ]; then
-              unzip -q "$ZIP_FILE" -d extracted_project
-              SETTINGS_FILE=$(find extracted_project -maxdepth 3 -name "settings.gradle.kts" | head -n 1)
-            fi
-          fi
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: DayBoxed project files not found in this repo."
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "Building from: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
-          gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon
 
       - name: Upload DayBoxed APK
         uses: actions/upload-artifact@v4
         with:
           name: DayBoxed-debug-apk
-          path: "**/app/build/outputs/apk/debug/app-debug.apk"
+          path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30

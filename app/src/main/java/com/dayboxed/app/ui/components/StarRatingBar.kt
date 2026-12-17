@@ -45,7 +45,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Compact read-only Letterboxd-style star display (supports 0.0 to 5.0 in 0.5 steps).
+ * Compact read-only Letterboxd-style star display (supports 0.5 to 5.0 in 0.5 steps).
  */
 @Composable
 fun StarRatingDisplay(
@@ -57,7 +57,7 @@ fun StarRatingDisplay(
 ) {
     if (rating <= 0f && showZeroLabel) {
         Text(
-            text = "0 ★",
+            text = "— ★",
             color = TextMuted,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
@@ -90,7 +90,8 @@ fun StarRatingDisplay(
 }
 
 /**
- * Interactive 0.0 - 5.0 (0.5 step) star picker supporting tap, horizontal drag, and explicit 0★ toggle.
+ * Interactive 0.5 - 5.0 (0.5 step) star picker supporting tap and horizontal drag.
+ * [minRating] defaults to 0.5f (0-star removed).
  */
 @Composable
 fun InteractiveStarRatingPicker(
@@ -98,7 +99,8 @@ fun InteractiveStarRatingPicker(
     onRatingChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     starSize: Dp = 38.dp,
-    starSpacing: Dp = 6.dp
+    starSpacing: Dp = 6.dp,
+    minRating: Float = 0.5f
 ) {
     val density = LocalDensity.current
     val totalWidthDp = (starSize * 5) + (starSpacing * 4)
@@ -107,9 +109,9 @@ fun InteractiveStarRatingPicker(
     val currentOnRatingChange by rememberUpdatedState(onRatingChange)
 
     fun positionToHalfStar(x: Float): Float {
-        if (x <= 0f) return 0f
+        if (x <= 0f) return minRating
         val ratio = (x / totalWidthPx).coerceIn(0f, 1f)
-        val rawHalfSteps = ceil(ratio * 10f).toInt().coerceIn(0, 10)
+        val rawHalfSteps = ceil(ratio * 10f).toInt().coerceIn(1, 10)
         return rawHalfSteps / 2f
     }
 
@@ -118,25 +120,6 @@ fun InteractiveStarRatingPicker(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Explicit 0★ button so logging a 0-star day is effortless
-        val isZero = rating == 0f
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (isZero) LetterboxdGreen else SlateElevated)
-                .border(1.dp, if (isZero) LetterboxdGreen else HairlineBorder, RoundedCornerShape(8.dp))
-                .clickable { onRatingChange(0f) }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "0★",
-                color = if (isZero) CharcoalBg else TextSecondary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
         // 5 interactive half-star canvas strip
         Canvas(
             modifier = Modifier
@@ -145,8 +128,7 @@ fun InteractiveStarRatingPicker(
                 .pointerInput(totalWidthPx) {
                     detectTapGestures { offset ->
                         val picked = positionToHalfStar(offset.x)
-                        // Tapping 0.5 again when already 0.5 toggles to 0.0
-                        currentOnRatingChange(if (picked == 0.5f && currentRating == 0.5f) 0f else picked)
+                        currentOnRatingChange(picked)
                     }
                 }
                 .pointerInput(totalWidthPx) {

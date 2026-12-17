@@ -8,21 +8,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ProfileDao {
-    @Query("SELECT * FROM profiles ORDER BY createdAt, name")
+    @Query("SELECT * FROM profiles ORDER BY createdAt DESC")
     fun observeAllProfiles(): Flow<List<ProfileEntity>>
 
-    @Query("SELECT * FROM profiles ORDER BY createdAt, name")
-    suspend fun getAllProfilesOnce(): List<ProfileEntity>
-
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertProfilesIgnore(profiles: List<ProfileEntity>)
+    @Query("SELECT * FROM profiles WHERE id = :profileId")
+    suspend fun getProfileById(profileId: String): ProfileEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProfile(profile: ProfileEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertProfiles(profiles: List<ProfileEntity>)
-
-    @Query("DELETE FROM profiles WHERE id = :id")
-    suspend fun deleteProfile(id: String)
+    @Query("DELETE FROM profiles WHERE id = :profileId")
+    suspend fun deleteProfile(profileId: String)
 }

@@ -37,9 +37,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayboxed.app.data.local.DiaryEntry
-import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.domain.ProgressCalculator
-import com.dayboxed.app.ui.components.ProfileSwitcherRow
 import com.dayboxed.app.ui.components.RatingHistogram
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.HairlineBorder
@@ -60,9 +58,6 @@ private enum class ProgressPeriod { WEEK, MONTH }
 @Composable
 fun ProgressScreen(
     entries: List<DiaryEntry>,
-    profiles: List<ProfileEntity>,
-    activeProfileId: String,
-    onSelectProfile: (String) -> Unit,
     onDateClick: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -79,8 +74,8 @@ fun ProgressScreen(
 
     val stats = remember(entries, period, currentWeekStart, currentMonth) {
         when (period) {
-            ProgressPeriod.WEEK -> ProgressCalculator.calculateForRange(entries, currentWeekStart, currentWeekEnd)
-            ProgressPeriod.MONTH -> ProgressCalculator.calculateForMonth(entries, currentMonth)
+            ProgressPeriod.WEEK -> ProgressCalculator.calculateForRange(entries, currentWeekStart, currentWeekEnd, today)
+            ProgressPeriod.MONTH -> ProgressCalculator.calculateForMonth(entries, currentMonth, today)
         }
     }
 
@@ -93,14 +88,6 @@ fun ProgressScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            ProfileSwitcherRow(
-                profiles = profiles,
-                selectedProfileId = activeProfileId,
-                onSelectProfile = onSelectProfile
-            )
-        }
-
         item {
             Text(
                 text = "Progress",
@@ -188,7 +175,7 @@ fun ProgressScreen(
             }
         }
 
-        // Summary KPI Row
+        // Summary KPI Row (Average, Logged)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -345,7 +332,7 @@ private fun WeekStripCard(
                         if (date == today) Modifier.border(1.dp, TextPrimary, RoundedCornerShape(8.dp))
                         else Modifier
                     )
-                    .clickable(enabled = !isFuture) { onDateClick(date.toString()) }
+                    .clickable { onDateClick(date.toString()) }
                     .padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -436,7 +423,7 @@ private fun MonthHeatmapCard(
                                     if (date == today) Modifier.border(1.dp, TextPrimary, RoundedCornerShape(6.dp))
                                     else Modifier
                                 )
-                                .clickable(enabled = !isFuture) { onDateClick(date.toString()) },
+                                .clickable { onDateClick(date.toString()) },
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
