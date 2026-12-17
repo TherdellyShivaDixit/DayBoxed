@@ -25,6 +25,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private lateinit var viewModel: DayBoxedViewModel
+    private lateinit var refreshRateController: HighRefreshRateController
     private val pendingLaunchDate = mutableStateOf<String?>(null)
     private val pendingOpenComposer = mutableStateOf(false)
 
@@ -46,6 +47,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        refreshRateController = HighRefreshRateController(this)
 
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.parseColor("#14181C")),
@@ -85,6 +87,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntentExtras(intent)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshRateController.onConfigurationChanged()
     }
 
     private fun handleIntentExtras(intent: Intent?) {
