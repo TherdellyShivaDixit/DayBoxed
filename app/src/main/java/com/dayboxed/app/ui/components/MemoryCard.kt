@@ -22,9 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayboxed.app.domain.OnThisDayMemory
+import com.dayboxed.app.R
 import com.dayboxed.app.ui.theme.HairlineBorder
 import com.dayboxed.app.ui.theme.LetterboxdGreen
 import com.dayboxed.app.ui.theme.LetterboxdGreenDim
@@ -71,7 +73,7 @@ fun OnThisDayMemoryCard(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "ON THIS DAY • ${todayLabel.uppercase()}",
+                    text = stringResource(R.string.on_this_day, todayLabel.uppercase()),
                     color = LetterboxdGreen,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -81,14 +83,14 @@ fun OnThisDayMemoryCard(
 
             if (memory.topEntries.size > 1) {
                 Text(
-                    text = "${memory.topEntries.size} TIED BEST",
+                    text = stringResource(R.string.tied_best, memory.topEntries.size),
                     color = TextSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
                 )
             } else if (memory.totalPastYears > 1) {
                 Text(
-                    text = "BEST OF ${memory.totalPastYears} YRS",
+                    text = stringResource(R.string.best_of_years, memory.totalPastYears),
                     color = TextSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
@@ -137,10 +139,20 @@ fun OnThisDayMemoryCard(
         Spacer(modifier = Modifier.height(12.dp))
         val delta = memory.deltaFromBest
         val comparisonText = when {
-            delta == null -> "Log today to compare against your ${formatHalf(memory.highestRating)}★ benchmark"
-            delta > 0f -> "Today beat your best memory by +${formatHalf(delta)}★"
-            delta < 0f -> "Today is ${formatHalf(delta)}★ vs your best memory (${formatHalf(memory.highestRating)}★)"
-            else -> "Today matched your best ${formatHalf(memory.highestRating)}★ memory"
+            delta == null -> stringResource(
+                R.string.memory_compare_no_today,
+                formatHalf(memory.highestRating)
+            )
+            delta > 0f -> stringResource(R.string.memory_compare_beat, formatHalf(delta))
+            delta < 0f -> stringResource(
+                R.string.memory_compare_lower,
+                formatHalf(delta),
+                formatHalf(memory.highestRating)
+            )
+            else -> stringResource(
+                R.string.memory_compare_equal,
+                formatHalf(memory.highestRating)
+            )
         }
 
         Text(

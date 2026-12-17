@@ -3,7 +3,9 @@ package com.dayboxed.app.data.remote
 import android.accounts.Account
 import android.content.Context
 import android.content.Intent
+import com.dayboxed.app.data.local.DailyTracker
 import com.dayboxed.app.data.local.DiaryEntry
+import com.dayboxed.app.data.local.ProfileEntity
 import com.google.android.gms.auth.GoogleAuthUtil
 import com.google.android.gms.auth.UserRecoverableAuthException
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -25,7 +27,7 @@ import java.util.concurrent.TimeUnit
 
 data class DriveBackupPayload(
     val app: String = "DayBoxed",
-    val version: Int = 2,
+    val version: Int = 3,
     val exportedAt: Long = System.currentTimeMillis(),
     val profiles: List<BackupProfile> = emptyList(),
     val entries: List<DiaryEntry> = emptyList()
@@ -34,12 +36,14 @@ data class DriveBackupPayload(
 data class BackupProfile(
     val id: String,
     val name: String,
-    val createdAt: Long
+    val createdAt: Long,
+    val dailyTrackers: List<DailyTracker>? = null
 )
 
 sealed class DriveSyncResult {
     data class Success(val count: Int, val message: String) : DriveSyncResult()
     data class AuthNeeded(val recoveryIntent: Intent) : DriveSyncResult()
+    data object NoBackup : DriveSyncResult()
     data class Error(val message: String) : DriveSyncResult()
 }
 
@@ -95,7 +99,10 @@ class GoogleDriveSyncManager(private val context: Context) {
     private fun refreshToken(account: Account): String =
         GoogleAuthUtil.getToken(context, account, "oauth2:$DRIVE_FILE_SCOPE")
 
-    suspend fun uploadBackup(entries: List<DiaryEntry>): DriveSyncResult = withContext(Dispatchers.IO) {
+    suspend fun uploadBackup(
+        entries: List<DiaryEntry>,
+        profiles: List<ProfileEntity>
+    ): DriveSyncResult = withContext(Dispatchers.IO) {
         val account = getLastSignedInAccount()
             ?: return@withContext DriveSyncResult.Error("Sign in with Gmail first to back up to Google Drive.")
 
@@ -108,7 +115,17 @@ class GoogleDriveSyncManager(private val context: Context) {
                 ?: return@withContext DriveSyncResult.Error("Could not access or create '$FOLDER_NAME' folder.")
 
             val existingFileId = findBackupFileId(token, folderId)
-            val payload = DriveBackupPayload(entries = entries)
+            val payload = DriveBackupPayload(
+                profiles = profiles.map { profile ->
+                    BackupProfile(
+                        id = profile.id,
+                        name = profile.name,
+                        createdAt = profile.createdAt,
+                        dailyTrackers = profile.dailyTrackers
+                    )
+                },
+                entries = entries
+            )
             val payloadJson = gson.toJson(payload)
 
             val ok = if (existingFileId == null) {
@@ -120,7 +137,7 @@ class GoogleDriveSyncManager(private val context: Context) {
             if (ok) {
                 DriveSyncResult.Success(
                     entries.size,
-                    "Backed up ${entries.size} entries to My Diaries."
+                    "Backup synced."
                 )
             } else {
                 DriveSyncResult.Error("Drive upload failed. Check your connection and try again.")
@@ -133,7 +150,7 @@ class GoogleDriveSyncManager(private val context: Context) {
         }
     }
 
-    suspend fun downloadBackup(): Pair<DriveSyncResult, List<DiaryEntry>?> = withContext(Dispatchers.IO) {
+    suspend fun downloadBackup(): Pair<DriveSyncResult, DriveBackupPayload?> = withContext(Dispatchers.IO) {
         val account = getLastSignedInAccount()
             ?: return@withContext DriveSyncResult.Error("Sign in with Gmail first to restore from Drive.") to null
 
@@ -143,10 +160,10 @@ class GoogleDriveSyncManager(private val context: Context) {
         try {
             val token = refreshToken(androidAccount)
             val folderId = findDayBoxedFolderId(token)
-                ?: return@withContext DriveSyncResult.Error("No '$FOLDER_NAME' folder found in Google Drive yet.") to null
+                ?: return@withContext DriveSyncResult.NoBackup to null
 
             val fileId = findBackupFileId(token, folderId)
-                ?: return@withContext DriveSyncResult.Error("No backup file found inside '$FOLDER_NAME'.") to null
+                ?: return@withContext DriveSyncResult.NoBackup to null
 
             val request = Request.Builder()
                 .url("$DRIVE_API_BASE/$fileId?alt=media")
@@ -160,11 +177,12 @@ class GoogleDriveSyncManager(private val context: Context) {
                 }
                 val body = response.body?.string().orEmpty()
                 val payload = gson.fromJson(body, DriveBackupPayload::class.java)
-                val restored = payload?.entries.orEmpty()
+                    ?: return@withContext DriveSyncResult.Error("The Google Drive backup is empty or invalid.") to null
+                val restored = payload.entries.orEmpty()
                 DriveSyncResult.Success(
                     restored.size,
-                    "Restored ${restored.size} entries from DayBoxed folder."
-                ) to restored
+                    "Backup restored."
+                ) to payload
             }
         } catch (recoverable: UserRecoverableAuthException) {
             val res = recoverable.intent?.let { DriveSyncResult.AuthNeeded(it) }
@@ -185,7 +203,9 @@ class GoogleDriveSyncManager(private val context: Context) {
             .build()
 
         httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) {
+                throw java.io.IOException("Google Drive folder lookup failed (HTTP ${response.code}).")
+            }
             val json = JSONObject(response.body?.string().orEmpty())
             val files = json.optJSONArray("files") ?: return null
             return if (files.length() > 0) files.getJSONObject(0).optString("id") else null
@@ -206,7 +226,9 @@ class GoogleDriveSyncManager(private val context: Context) {
             .build()
 
         httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) {
+                throw java.io.IOException("Google Drive backup lookup failed (HTTP ${response.code}).")
+            }
             val json = JSONObject(response.body?.string().orEmpty())
             return json.optString("id").takeIf { it.isNotBlank() }
         }
@@ -222,7 +244,9 @@ class GoogleDriveSyncManager(private val context: Context) {
             .build()
 
         httpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) {
+                throw java.io.IOException("Google Drive backup lookup failed (HTTP ${response.code}).")
+            }
             val json = JSONObject(response.body?.string().orEmpty())
             val files = json.optJSONArray("files") ?: return null
             return if (files.length() > 0) files.getJSONObject(0).optString("id") else null

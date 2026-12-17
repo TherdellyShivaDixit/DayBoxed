@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,10 +42,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayboxed.app.data.local.DiaryEntry
+import com.dayboxed.app.data.local.DailyTracker
+import com.dayboxed.app.R
 import com.dayboxed.app.ui.components.InteractiveStarRatingPicker
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.DangerRed
@@ -67,25 +71,30 @@ private const val MAX_NOTE_CHARS = 200
 fun LogComposerSheet(
     initialDate: LocalDate,
     allEntriesByDate: Map<String, DiaryEntry>,
+    trackers: List<DailyTracker>,
     onDismiss: () -> Unit,
-    onSave: (date: String, note: String, rating: Float) -> Unit,
+    onSave: (date: String, note: String, rating: Float, trackerValues: Map<String, Boolean>) -> Unit,
     onDelete: (date: String) -> Unit
 ) {
     var selectedDate by remember(initialDate) { mutableStateOf(initialDate) }
     val existingEntry = allEntriesByDate[selectedDate.toString()]
 
     var note by remember { mutableStateOf(existingEntry?.note.orEmpty()) }
-    var rating by remember { mutableFloatStateOf(existingEntry?.rating ?: 3.5f) }
+    var rating by remember {
+        mutableFloatStateOf(existingEntry?.rating?.takeIf { it >= 0.5f } ?: 3.5f)
+    }
+    var trackerValues by remember { mutableStateOf(existingEntry?.trackerValues.orEmpty()) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     // Determine if the selected date is a future date (planned) vs today/past (logged)
     val isFutureDate = selectedDate > LocalDate.now()
-    val isPlannedEntry = existingEntry?.status == "planned"
 
     // Reload text & stars whenever the user changes the date in the composer
-    LaunchedEffect(selectedDate, existingEntry) {
+    LaunchedEffect(selectedDate, existingEntry, trackers) {
         note = existingEntry?.note.orEmpty()
-        rating = existingEntry?.rating ?: 3.5f
+        rating = existingEntry?.rating?.takeIf { it >= 0.5f } ?: 3.5f
+        trackerValues = existingEntry?.trackerValues.orEmpty()
+            .filterKeys { trackerId -> trackers.any { it.id == trackerId } }
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -111,9 +120,9 @@ fun LogComposerSheet(
             ) {
                 Text(
                     text = when {
-                        isFutureDate -> "Plan Day"
-                        existingEntry != null -> "Edit Log"
-                        else -> "Log Day"
+                        isFutureDate -> stringResource(R.string.plan_day)
+                        existingEntry != null -> stringResource(R.string.edit_log)
+                        else -> stringResource(R.string.log_day)
                     },
                     color = TextPrimary,
                     fontSize = 19.sp,
@@ -133,7 +142,7 @@ fun LogComposerSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CalendarToday,
-                            contentDescription = "Select date",
+                            contentDescription = stringResource(R.string.select_date),
                             tint = LetterboxdGreen,
                             modifier = Modifier.size(14.dp)
                         )
@@ -154,7 +163,7 @@ fun LogComposerSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
-                                contentDescription = "Delete entry",
+                                contentDescription = stringResource(R.string.delete_entry),
                                 tint = DangerRed,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -171,7 +180,7 @@ fun LogComposerSheet(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = "Future date — will be saved as a planned target",
+                        text = stringResource(R.string.future_date_hint),
                         color = LetterboxdGreen,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -182,14 +191,14 @@ fun LogComposerSheet(
             Spacer(modifier = Modifier.height(18.dp))
 
             // Star Rating Section - HIDDEN for planned entries (shows status instead)
-            if (!isPlannedEntry) {
+            if (!isFutureDate) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "RATE THE DAY",
+                        text = stringResource(R.string.rate_the_day),
                         color = TextSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -221,7 +230,7 @@ fun LogComposerSheet(
                     horizontalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = "Planned — rating & trackers hidden until logged",
+                        text = stringResource(R.string.planned_unlock_hint),
                         color = TextMuted,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
@@ -236,7 +245,11 @@ fun LogComposerSheet(
                 onValueChange = { if (it.length <= MAX_NOTE_CHARS) note = it },
                 placeholder = {
                     Text(
-                        text = if (isFutureDate) "What's the plan?" else "What happened today?",
+                        text = if (isFutureDate) {
+                            stringResource(R.string.plan_placeholder)
+                        } else {
+                            stringResource(R.string.log_placeholder)
+                        },
                         color = TextMuted,
                         fontSize = 14.sp
                     )
@@ -265,11 +278,45 @@ fun LogComposerSheet(
                 modifier = Modifier.align(Alignment.End)
             )
 
+            if (!isFutureDate && trackers.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.daily_trackers_title).uppercase(),
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.sp
+                )
+                trackers.forEach { tracker ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = trackerValues[tracker.id] == true,
+                            onCheckedChange = { checked ->
+                                trackerValues = trackerValues + (tracker.id to checked)
+                            }
+                        )
+                        Text(
+                            text = tracker.name,
+                            color = TextPrimary,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(16.dp))
 
             Button(
                 onClick = {
-                    onSave(selectedDate.toString(), note.trim(), rating)
+                    onSave(
+                        selectedDate.toString(),
+                        note.trim(),
+                        rating,
+                        if (isFutureDate) emptyMap() else trackerValues
+                    )
                     onDismiss()
                 },
                 enabled = note.isNotBlank(),
@@ -286,9 +333,9 @@ fun LogComposerSheet(
             ) {
                 Text(
                     text = when {
-                        isFutureDate -> "Save Plan"
-                        existingEntry != null -> "Update Log"
-                        else -> "Save Log"
+                        isFutureDate -> stringResource(R.string.save_plan)
+                        existingEntry != null -> stringResource(R.string.update_log)
+                        else -> stringResource(R.string.save_log)
                     },
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
@@ -325,12 +372,12 @@ fun LogComposerSheet(
                         showDatePicker = false
                     }
                 ) {
-                    Text("Select", color = LetterboxdGreen, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.select_action), color = LetterboxdGreen, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel", color = TextSecondary)
+                    Text(stringResource(R.string.cancel_action), color = TextSecondary)
                 }
             }
         ) {

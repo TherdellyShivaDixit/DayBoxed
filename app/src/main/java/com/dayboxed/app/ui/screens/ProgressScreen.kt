@@ -34,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dayboxed.app.R
 import com.dayboxed.app.data.local.DiaryEntry
 import com.dayboxed.app.domain.ProgressCalculator
 import com.dayboxed.app.ui.components.RatingHistogram
@@ -79,7 +81,11 @@ fun ProgressScreen(
         }
     }
 
-    val entryMap = remember(entries) { entries.associateBy { it.date } }
+    val entryMap = remember(entries, today) {
+        entries
+            .filter { it.status == "logged" && it.date <= today.toString() }
+            .associateBy { it.date }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -90,7 +96,7 @@ fun ProgressScreen(
     ) {
         item {
             Text(
-                text = "Progress",
+                text = stringResource(R.string.nav_progress),
                 color = TextPrimary,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Bold,
@@ -108,13 +114,13 @@ fun ProgressScreen(
                     .padding(4.dp)
             ) {
                 PeriodTabButton(
-                    label = "Week",
+                    label = stringResource(R.string.week_label),
                     selected = period == ProgressPeriod.WEEK,
                     onClick = { period = ProgressPeriod.WEEK },
                     modifier = Modifier.weight(1f)
                 )
                 PeriodTabButton(
-                    label = "Month",
+                    label = stringResource(R.string.month_label),
                     selected = period == ProgressPeriod.MONTH,
                     onClick = { period = ProgressPeriod.MONTH },
                     modifier = Modifier.weight(1f)
@@ -148,7 +154,11 @@ fun ProgressScreen(
                         if (period == ProgressPeriod.WEEK) weekOffset-- else monthOffset--
                     }
                 ) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "Previous", tint = TextPrimary)
+                    Icon(
+                        Icons.Rounded.ChevronLeft,
+                        contentDescription = stringResource(R.string.previous_period),
+                        tint = TextPrimary
+                    )
                 }
 
                 Text(
@@ -168,7 +178,7 @@ fun ProgressScreen(
                 ) {
                     Icon(
                         Icons.Rounded.ChevronRight,
-                        contentDescription = "Next",
+                        contentDescription = stringResource(R.string.next_period),
                         tint = if (canGoNext) TextPrimary else TextMuted.copy(alpha = 0.35f)
                     )
                 }
@@ -182,13 +192,13 @@ fun ProgressScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 StatTile(
-                    label = "AVG RATING",
+                    label = stringResource(R.string.average_rating),
                     value = stats.averageRating?.let { String.format("%.2f★", it) } ?: "—",
                     accent = true,
                     modifier = Modifier.weight(1f)
                 )
                 StatTile(
-                    label = "LOGGED",
+                    label = stringResource(R.string.logged_label),
                     value = "${stats.loggedCount}/${stats.totalDaysInPeriod}",
                     accent = false,
                     modifier = Modifier.weight(1f)
@@ -224,7 +234,12 @@ fun ProgressScreen(
         if (stats.entries.isNotEmpty()) {
             item {
                 Text(
-                    text = "ENTRIES IN THIS ${period.name}",
+                    text = stringResource(
+                        R.string.entries_in_period,
+                        stringResource(
+                            if (period == ProgressPeriod.WEEK) R.string.week_label else R.string.month_label
+                        ).uppercase()
+                    ),
                     color = TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,

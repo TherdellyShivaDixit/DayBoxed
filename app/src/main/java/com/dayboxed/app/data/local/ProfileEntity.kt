@@ -2,6 +2,7 @@ package com.dayboxed.app.data.local
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import androidx.room.ColumnInfo
 import androidx.room.TypeConverters
 
 /**
@@ -12,7 +13,9 @@ import androidx.room.TypeConverters
 data class ProfileEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'[]'")
+    val dailyTrackers: List<DailyTracker> = emptyList()
 )
 
 object ProfileEntityConverter {

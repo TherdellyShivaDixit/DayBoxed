@@ -39,6 +39,10 @@ class AppPreferences(context: Context) {
             _selectedProfileIdFlow.value = value
         }
 
+    var appLanguageTag: String
+        get() = prefs.getString(KEY_APP_LANGUAGE, "en") ?: "en"
+        set(value) = prefs.edit().putString(KEY_APP_LANGUAGE, value).apply()
+
     private val _selectedProfileIdFlow = kotlinx.coroutines.flow.MutableStateFlow(selectedProfileId)
     fun selectedProfileIdFlow(): kotlinx.coroutines.flow.Flow<String> = _selectedProfileIdFlow
 
@@ -50,5 +54,6 @@ class AppPreferences(context: Context) {
         private const val KEY_CONNECTED_EMAIL = "connected_email"
         private const val KEY_BACKUP_ENABLED = "backup_enabled"
         private const val KEY_SELECTED_PROFILE_ID = "selected_profile_id"
+        private const val KEY_APP_LANGUAGE = "app_language"
     }
 }

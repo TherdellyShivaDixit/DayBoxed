@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.res.stringResource
+import com.dayboxed.app.R
 import com.dayboxed.app.data.local.DiaryEntry
 import com.dayboxed.app.domain.OnThisDayMemory
 import com.dayboxed.app.ui.components.OnThisDayMemoryCard
@@ -53,9 +55,11 @@ fun DiaryFeedScreen(
         entries.groupBy { YearMonth.from(LocalDate.parse(it.date)) }
     }
     val monthHeaderFormatter = remember { DateTimeFormatter.ofPattern("MMMM yyyy") }
+    val todayLoggedLabel = stringResource(R.string.diary_today_logged)
+    val todayPendingLabel = stringResource(R.string.diary_today_pending)
     val todayLogged = remember(entries) {
         val todayStr = LocalDate.now().toString()
-        entries.any { it.date == todayStr }
+        entries.any { it.date == todayStr && it.status == "logged" }
     }
 
     LazyColumn(
@@ -81,14 +85,14 @@ fun DiaryFeedScreen(
                         letterSpacing = (-0.6).sp
                     )
                     Text(
-                        text = if (todayLogged) "Today logged" else "Today not logged yet",
+                        text = if (todayLogged) todayLoggedLabel else todayPendingLabel,
                         color = if (todayLogged) LetterboxdGreen else TextMuted,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
                 Text(
-                    text = "${entries.size} DAYS",
+                    text = stringResource(R.string.diary_days_count, entries.size),
                     color = TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -117,14 +121,14 @@ fun DiaryFeedScreen(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "No days logged yet",
+                            text = stringResource(R.string.diary_empty_title),
                             color = TextPrimary,
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Tap the green + button to record today in 200 characters.",
+                            text = stringResource(R.string.diary_empty_hint),
                             color = TextMuted,
                             fontSize = 13.sp
                         )
@@ -162,6 +166,7 @@ fun DiaryFeedRow(
     modifier: Modifier = Modifier
 ) {
     val parsedDate = remember(entry.date) { LocalDate.parse(entry.date) }
+    val isPlanned = entry.status == "planned" || parsedDate > LocalDate.now()
     val dayOfMonth = remember(parsedDate) { String.format("%02d", parsedDate.dayOfMonth) }
     val dayOfWeek = remember(parsedDate) { parsedDate.format(DateTimeFormatter.ofPattern("EEE")).uppercase() }
 
@@ -200,29 +205,31 @@ fun DiaryFeedRow(
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Entry text + right-aligned stars
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Text(
+                    text = entry.note,
+                    color = TextPrimary,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isPlanned) {
                     Text(
-                        text = entry.note,
-                        color = TextPrimary,
-                        fontSize = 14.sp,
-                        lineHeight = 19.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 10.dp)
+                        text = stringResource(R.string.planned_badge),
+                        color = LetterboxdGreen,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
+                }
+            }
+            if (!isPlanned) {
                     StarRatingDisplay(
                         rating = entry.rating,
                         starSize = 13.dp
                     )
-                }
             }
         }
         HorizontalDivider(color = HairlineBorder.copy(alpha = 0.4f), thickness = 0.5.dp)

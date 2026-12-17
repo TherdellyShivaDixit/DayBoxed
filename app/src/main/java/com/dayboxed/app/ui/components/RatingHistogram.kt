@@ -16,9 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayboxed.app.domain.ProgressCalculator
+import com.dayboxed.app.R
 import com.dayboxed.app.ui.theme.HairlineBorder
 import com.dayboxed.app.ui.theme.LetterboxdGreen
 import com.dayboxed.app.ui.theme.SlateSurface
@@ -26,7 +28,7 @@ import com.dayboxed.app.ui.theme.TextMuted
 import com.dayboxed.app.ui.theme.TextSecondary
 
 /**
- * Minimal Letterboxd-style vertical bar chart across all 11 rating tiers (0.0★ to 5.0★).
+ * Minimal Letterboxd-style vertical bar chart across all ten rating tiers (0.5★ to 5.0★).
  */
 @Composable
 fun RatingHistogram(
@@ -48,14 +50,14 @@ fun RatingHistogram(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "RATINGS DISTRIBUTION",
+                text = stringResource(R.string.ratings_distribution),
                 color = TextSecondary,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.sp
             )
             Text(
-                text = "0★  —  5★",
+                text = "0.5★  —  5★",
                 color = TextMuted,
                 fontSize = 11.sp
             )
@@ -104,7 +106,7 @@ fun RatingHistogram(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            listOf("0", "1", "2", "3", "4", "5★").forEach { label ->
+            listOf("0.5", "1", "2", "3", "4", "5★").forEach { label ->
                 Text(
                     text = label,
                     color = TextMuted,

@@ -26,7 +26,8 @@ interface DiaryDao {
      */
     @Query(
         "SELECT * FROM diary_entries " +
-            "WHERE profileId = :profileId AND substr(date, 6, 5) = :monthDay AND substr(date, 1, 4) < :currentYear " +
+            "WHERE profileId = :profileId AND status = 'logged' " +
+            "AND substr(date, 6, 5) = :monthDay AND substr(date, 1, 4) < :currentYear " +
             "ORDER BY date DESC"
     )
     suspend fun getPastYearsOnThisDay(profileId: String, monthDay: String, currentYear: String): List<DiaryEntry>

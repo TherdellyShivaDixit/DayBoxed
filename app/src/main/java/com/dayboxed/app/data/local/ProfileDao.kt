@@ -14,6 +14,9 @@ interface ProfileDao {
     @Query("SELECT * FROM profiles WHERE id = :profileId")
     suspend fun getProfileById(profileId: String): ProfileEntity?
 
+    @Query("SELECT * FROM profiles ORDER BY createdAt DESC")
+    suspend fun getAllProfilesOnce(): List<ProfileEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProfile(profile: ProfileEntity)
 

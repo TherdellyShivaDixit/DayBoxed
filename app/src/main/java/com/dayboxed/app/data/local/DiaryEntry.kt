@@ -1,6 +1,7 @@
 package com.dayboxed.app.data.local
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 
 /**
  * Represents a single daily diary log.
@@ -21,5 +22,8 @@ data class DiaryEntry(
     val rating: Float,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
-    val status: String = "logged"
+    @ColumnInfo(defaultValue = "'logged'")
+    val status: String = "logged",
+    @ColumnInfo(defaultValue = "'{}'")
+    val trackerValues: Map<String, Boolean> = emptyMap()
 )

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="as-IN" />
+    <locale android:name="bn-IN" />
+    <locale android:name="brx-IN" />
+    <locale android:name="doi-IN" />
+    <locale android:name="gu-IN" />
+    <locale android:name="hi-IN" />
+    <locale android:name="kn-IN" />
+    <locale android:name="ks-Arab-IN" />
+    <locale android:name="kok-IN" />
+    <locale android:name="mai-IN" />
+    <locale android:name="ml-IN" />
+    <locale android:name="mni-Mtei-IN" />
+    <locale android:name="mr-IN" />
+    <locale android:name="ne-IN" />
+    <locale android:name="or-IN" />
+    <locale android:name="pa-IN" />
+    <locale android:name="sa-IN" />
+    <locale android:name="sat-IN" />
+    <locale android:name="sd-Arab-IN" />
+    <locale android:name="ta-IN" />
+    <locale android:name="te-IN" />
+    <locale android:name="ur-IN" />
+</locale-config>

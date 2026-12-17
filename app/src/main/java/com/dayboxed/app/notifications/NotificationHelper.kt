@@ -61,11 +61,16 @@ object NotificationHelper {
             openComposer = true,
             targetDate = today.toString()
         )
+        val quote = ReminderQuoteProvider.next(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("How was your day?")
-            .setContentText("Log a line and rate today out of 5 stars on DayBoxed.")
+            .setContentText(quote)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("Log a line in DayBoxed.\n\n“$quote”")
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -84,11 +89,16 @@ object NotificationHelper {
             openComposer = true,
             targetDate = yesterday.toString()
         )
+        val quote = ReminderQuoteProvider.next(context)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Missed yesterday's log ($label)")
-            .setContentText("Tap to log and rate $label before the day gets busy.")
+            .setContentText(quote)
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("Add a note for $label.\n\n“$quote”")
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
@@ -145,13 +155,10 @@ object NotificationHelper {
     }
 
     fun formatStarText(rating: Float): String {
-        val full = rating.toInt()
-        val hasHalf = (rating - full) >= 0.5f
-        return if (rating == 0f) {
-            "0★"
-        } else {
-            "★".repeat(full) + if (hasHalf) "½" else ""
-        }
+        val normalized = rating.coerceIn(0.5f, 5f)
+        val full = normalized.toInt()
+        val hasHalf = (normalized - full) >= 0.5f
+        return if (full == 0) "½★" else "★".repeat(full) + if (hasHalf) "½" else ""
     }
 
     private fun buildLaunchIntent(

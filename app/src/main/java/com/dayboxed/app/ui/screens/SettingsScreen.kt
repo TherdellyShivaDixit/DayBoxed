@@ -1,15 +1,16 @@
 package com.dayboxed.app.ui.screens
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,33 +23,42 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.CloudUpload
-import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.dayboxed.app.notifications.AlarmScheduler
+import com.dayboxed.app.R
+import com.dayboxed.app.data.local.AppLanguages
+import com.dayboxed.app.data.local.DailyTracker
+import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.HairlineBorder
 import com.dayboxed.app.ui.theme.LetterboxdGreen
@@ -61,9 +71,7 @@ import com.dayboxed.app.ui.viewmodel.DayBoxedViewModel
 import com.dayboxed.app.ui.viewmodel.SettingsUiState
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.util.UUID
 
 @Composable
 fun SettingsScreen(
@@ -72,7 +80,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val exactAlarmsAllowed = remember(state) { AlarmScheduler.canScheduleExactAlarms(context) }
+    val profiles by viewModel.allProfiles.collectAsState()
+    val selectedProfileId by viewModel.selectedProfileId.collectAsState()
+    val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId }
+    val signInCancelled = stringResource(R.string.sign_in_cancelled)
 
     val signInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -83,26 +94,23 @@ fun SettingsScreen(
                 val account = task.getResult(ApiException::class.java)
                 viewModel.onGoogleSignInSuccess(account.email)
             } catch (e: ApiException) {
-                viewModel.onGoogleSignInFailed("Google Sign-In failed (code ${e.statusCode}). Check SHA-1 OAuth client in Google Cloud.")
+                viewModel.onGoogleSignInFailed(
+                    "Google sign-in failed (${e.statusCode}). Check the Google Cloud OAuth setup."
+                )
             }
         } else {
-            viewModel.onGoogleSignInFailed("Google Sign-In cancelled.")
+            viewModel.onGoogleSignInFailed(signInCancelled)
         }
     }
 
     val recoveryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            viewModel.backupNow()
-        }
+        viewModel.onDriveRecoveryResult(result.resultCode == Activity.RESULT_OK)
     }
 
     LaunchedEffect(state.pendingAuthRecoveryIntent) {
-        state.pendingAuthRecoveryIntent?.let { intent ->
-            viewModel.consumePendingAuthIntent()
-            recoveryLauncher.launch(intent)
-        }
+        state.pendingAuthRecoveryIntent?.let(recoveryLauncher::launch)
     }
 
     LazyColumn(
@@ -110,141 +118,66 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(CharcoalBg),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             Text(
-                text = "Settings",
+                text = stringResource(R.string.settings_title),
                 color = TextPrimary,
-                fontSize = 26.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.6).sp
+                style = MaterialTheme.typography.headlineMedium.copy(fontSize = 28.sp)
             )
         }
 
-        // Google Drive ("My Diaries") Sync Section
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SlateSurface)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            SettingsCard {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Icon(
-                        imageVector = if (state.connectedEmail != null) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
+                        imageVector = Icons.Rounded.Cloud,
                         contentDescription = null,
-                        tint = if (state.connectedEmail != null) LetterboxdGreen else TextMuted
+                        tint = LetterboxdGreen
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Google Drive Backup",
+                            text = stringResource(R.string.backup_title),
                             color = TextPrimary,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = state.connectedEmail ?: "Not connected • Saves to My Diaries folder",
-                            color = if (state.connectedEmail != null) LetterboxdGreen else TextSecondary,
+                            text = if (state.backupEnabled && state.connectedEmail != null) {
+                                state.connectedEmail
+                            } else {
+                                stringResource(R.string.backup_description)
+                            },
+                            color = TextSecondary,
                             fontSize = 12.sp
                         )
                     }
                     if (state.isSyncing) {
-                        CircularProgressIndicator(
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
                             color = LetterboxdGreen,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp)
+                            strokeWidth = 2.dp
                         )
                     }
-                }
-
-                if (state.connectedEmail == null) {
-                    Button(
-                        onClick = { signInLauncher.launch(viewModel.getGoogleSignInIntent()) },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = LetterboxdGreen,
-                            contentColor = CharcoalBg
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Connect Gmail & Google Drive", fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    Text(
-                        text = if (state.lastSyncTimestamp > 0L) {
-                            val fmt = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
-                            "Folder: My Diaries/dayboxed_backup.json • Last synced ${fmt.format(Date(state.lastSyncTimestamp))}"
-                        } else {
-                            "Folder: My Diaries/dayboxed_backup.json"
+                    Switch(
+                        checked = state.backupEnabled,
+                        enabled = !state.isSyncing,
+                        onCheckedChange = { enabled ->
+                            if (viewModel.setBackupEnabled(enabled)) {
+                                signInLauncher.launch(viewModel.getGoogleSignInIntent())
+                            }
                         },
-                        color = TextMuted,
-                        fontSize = 11.sp
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Auto-backup on save", color = TextPrimary, fontSize = 14.sp)
-                            Text("Uploads automatically after each log", color = TextMuted, fontSize = 12.sp)
-                        }
-                        Switch(
-                            checked = state.autoSyncEnabled,
-                            onCheckedChange = viewModel::setAutoSync,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = CharcoalBg,
-                                checkedTrackColor = LetterboxdGreen
-                            )
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = CharcoalBg,
+                            checkedTrackColor = LetterboxdGreen
                         )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = viewModel::backupNow,
-                            enabled = !state.isSyncing,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = LetterboxdGreen,
-                                contentColor = CharcoalBg
-                            ),
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text("Backup", fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        }
-
-                        OutlinedButton(
-                            onClick = viewModel::restoreNow,
-                            enabled = !state.isSyncing,
-                            shape = RoundedCornerShape(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text("Restore", color = TextPrimary, fontSize = 13.sp)
-                        }
-                    }
-
-                    TextButton(
-                        onClick = viewModel::signOutGoogle,
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text("Disconnect Gmail", color = TextMuted, fontSize = 12.sp)
-                    }
+                    )
                 }
-
                 if (!state.statusMessage.isNullOrBlank()) {
                     Text(
                         text = state.statusMessage,
@@ -260,124 +193,235 @@ fun SettingsScreen(
             }
         }
 
-        // Daily Notifications Schedule Section
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(SlateSurface)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Rounded.Notifications, contentDescription = null, tint = LetterboxdGreen)
-                    Text(
-                        text = "Daily Schedule",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("11:00 PM & 5:00 AM Log Alerts", color = TextPrimary, fontSize = 14.sp)
-                        Text(
-                            "11:00 PM if today is unlogged • 5:00 AM fallback if yesterday was missed",
-                            color = TextMuted,
-                            fontSize = 12.sp
-                        )
-                    }
-                    Switch(
-                        checked = state.remindersEnabled,
-                        onCheckedChange = viewModel::setRemindersEnabled,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = CharcoalBg,
-                            checkedTrackColor = LetterboxdGreen
-                        )
-                    )
-                }
-
-                HorizontalDivider(color = HairlineBorder)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = LetterboxdGreen,
-                                modifier = Modifier.size(14.dp)
+            SettingsCard {
+                SettingsSectionTitle(
+                    title = stringResource(R.string.daily_trackers_title),
+                    subtitle = stringResource(R.string.daily_trackers_description)
+                )
+                if (profiles.size > 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        profiles.forEach { profile ->
+                            FilterChip(
+                                selected = profile.id == selectedProfileId,
+                                onClick = { viewModel.setSelectedProfileId(profile.id) },
+                                label = { Text(profile.name) }
                             )
-                            Text("3:00 AM On This Day Memory", color = TextPrimary, fontSize = 14.sp)
                         }
-                        Text(
-                            "Shows highest-rated past year (or all tied top years) on home screen",
-                            color = TextMuted,
-                            fontSize = 12.sp
-                        )
                     }
-                    Switch(
-                        checked = state.memoryAlertEnabled,
-                        onCheckedChange = viewModel::setMemoryAlertEnabled,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = CharcoalBg,
-                            checkedTrackColor = LetterboxdGreen
-                        )
+                }
+                val trackers = selectedProfile?.dailyTrackers.orEmpty()
+                if (trackers.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.no_trackers),
+                        color = TextMuted,
+                        fontSize = 13.sp
                     )
                 }
-
-                if (!exactAlarmsAllowed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    HorizontalDivider(color = HairlineBorder)
-                    OutlinedButton(
-                        onClick = {
-                            context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")))
+                trackers.forEach { tracker ->
+                    TrackerEditorRow(
+                        tracker = tracker,
+                        onNameChange = { newName ->
+                            updateTrackers(viewModel, selectedProfile, trackers, tracker.id) { current ->
+                                current.copy(name = newName.take(32))
+                            }
                         },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text("Allow Exact Alarm Timing", color = LetterboxdGreen, fontSize = 13.sp)
-                    }
+                        onRemove = {
+                            if (selectedProfile != null) {
+                                viewModel.setDailyTrackers(
+                                    selectedProfile.id,
+                                    trackers.filterNot { it.id == tracker.id }
+                                )
+                            }
+                        }
+                    )
                 }
-
-                HorizontalDivider(color = HairlineBorder)
-
-                // Quick local test triggers
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Button(
+                    onClick = {
+                        if (selectedProfile != null) {
+                            viewModel.setDailyTrackers(
+                                selectedProfile.id,
+                                trackers + DailyTracker(UUID.randomUUID().toString(), "")
+                            )
+                        }
+                    },
+                    enabled = selectedProfile != null && trackers.size < 5,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SlateElevated,
+                        contentColor = LetterboxdGreen
+                    )
                 ) {
-                    OutlinedButton(
-                        onClick = viewModel::sendTestReminderNotification,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Test Log Alert", color = TextSecondary, fontSize = 12.sp)
-                    }
-                    OutlinedButton(
-                        onClick = viewModel::sendTestMemoryNotification,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Test Memory", color = TextSecondary, fontSize = 12.sp)
-                    }
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text(stringResource(R.string.add_tracker))
                 }
             }
         }
+
+        item {
+            SettingsCard {
+                SettingsSectionTitle(title = stringResource(R.string.language_title))
+                LanguagePicker(
+                    selectedTag = state.languageTag,
+                    onLanguageSelected = { language ->
+                        viewModel.setAppLanguage(language)
+                        context.findActivity()?.recreate()
+                    }
+                )
+            }
+        }
+
+        item {
+            SettingsCard {
+                SettingsSectionTitle(title = stringResource(R.string.notifications_title))
+                SettingSwitchRow(
+                    title = stringResource(R.string.daily_reminders_title),
+                    subtitle = stringResource(R.string.daily_reminders_description),
+                    checked = state.remindersEnabled,
+                    onCheckedChange = viewModel::setRemindersEnabled
+                )
+                Spacer(Modifier.height(6.dp))
+                SettingSwitchRow(
+                    title = stringResource(R.string.memory_reminder_title),
+                    subtitle = stringResource(R.string.memory_reminder_description),
+                    checked = state.memoryAlertEnabled,
+                    onCheckedChange = viewModel::setMemoryAlertEnabled
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SlateSurface)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content
+    )
+}
+
+@Composable
+private fun SettingsSectionTitle(title: String, subtitle: String? = null) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            title,
+            color = TextPrimary,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = 16.sp)
+        )
+        if (subtitle != null) {
+            Text(subtitle, color = TextMuted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun TrackerEditorRow(
+    tracker: DailyTracker,
+    onNameChange: (String) -> Unit,
+    onRemove: () -> Unit
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = tracker.name,
+            onValueChange = onNameChange,
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.tracker_name_placeholder)) },
+            modifier = Modifier.weight(1f),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
+                focusedBorderColor = LetterboxdGreen,
+                unfocusedBorderColor = HairlineBorder,
+                cursorColor = LetterboxdGreen
+            )
+        )
+        IconButton(onClick = onRemove) {
+            Icon(
+                Icons.Rounded.DeleteOutline,
+                contentDescription = stringResource(R.string.remove_tracker),
+                tint = TextMuted
+            )
+        }
+    }
+}
+
+@Composable
+private fun LanguagePicker(
+    selectedTag: String,
+    onLanguageSelected: (com.dayboxed.app.data.local.AppLanguage) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selected = AppLanguages.supported.firstOrNull { it.tag == selectedTag }
+        ?: AppLanguages.supported.first()
+
+    Box {
+        TextButton(onClick = { expanded = true }) {
+            Text(selected.nativeName, color = LetterboxdGreen, fontWeight = FontWeight.SemiBold)
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            AppLanguages.supported.forEach { language ->
+                DropdownMenuItem(
+                    text = { Text(language.nativeName) },
+                    onClick = {
+                        expanded = false
+                        onLanguageSelected(language)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(subtitle, color = TextMuted, fontSize = 12.sp)
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = CharcoalBg,
+                checkedTrackColor = LetterboxdGreen
+            )
+        )
+    }
+}
+
+private fun updateTrackers(
+    viewModel: DayBoxedViewModel,
+    profile: ProfileEntity?,
+    trackers: List<DailyTracker>,
+    trackerId: String,
+    transform: (DailyTracker) -> DailyTracker
+) {
+    if (profile == null) return
+    viewModel.setDailyTrackers(
+        profile.id,
+        trackers.map { tracker ->
+            if (tracker.id == trackerId) transform(tracker) else tracker
+        }
+    )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

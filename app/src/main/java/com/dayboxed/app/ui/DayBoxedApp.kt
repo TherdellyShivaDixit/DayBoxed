@@ -22,8 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dayboxed.app.R
 import com.dayboxed.app.ui.screens.DiaryFeedScreen
 import com.dayboxed.app.ui.screens.LogComposerSheet
 import com.dayboxed.app.ui.screens.ProgressScreen
@@ -35,10 +37,10 @@ import com.dayboxed.app.ui.theme.TextMuted
 import com.dayboxed.app.ui.viewmodel.DayBoxedViewModel
 import java.time.LocalDate
 
-private enum class DayBoxedTab(val label: String, val icon: ImageVector) {
-    DIARY("Diary", Icons.Rounded.Book),
-    PROGRESS("Progress", Icons.Rounded.BarChart),
-    SETTINGS("Settings", Icons.Rounded.Settings)
+private enum class DayBoxedTab(val label: Int, val icon: ImageVector) {
+    DIARY(R.string.nav_diary, Icons.Rounded.Book),
+    PROGRESS(R.string.nav_progress, Icons.Rounded.BarChart),
+    SETTINGS(R.string.settings_title, Icons.Rounded.Settings)
 }
 
 @Composable
@@ -51,8 +53,11 @@ fun DayBoxedApp(
     val entries by viewModel.allEntries.collectAsStateWithLifecycle()
     val memory by viewModel.onThisDayMemory.collectAsStateWithLifecycle()
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
+    val profiles by viewModel.allProfiles.collectAsStateWithLifecycle()
+    val selectedProfileId by viewModel.selectedProfileId.collectAsStateWithLifecycle()
 
     val entriesByDate = remember(entries) { entries.associateBy { it.date } }
+    val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId }
 
     var activeTab by remember { mutableStateOf(DayBoxedTab.DIARY) }
     var composerDate by remember { mutableStateOf<LocalDate?>(null) }
@@ -79,7 +84,10 @@ fun DayBoxedApp(
                     contentColor = CharcoalBg,
                     shape = CircleShape
                 ) {
-                    Icon(imageVector = Icons.Rounded.Add, contentDescription = "Log today")
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = stringResource(R.string.log_today)
+                    )
                 }
             }
         },
@@ -90,13 +98,14 @@ fun DayBoxedApp(
             ) {
                 DayBoxedTab.entries.forEach { tab ->
                     val selected = activeTab == tab
+                    val label = stringResource(tab.label)
                     NavigationBarItem(
                         selected = selected,
                         onClick = { activeTab = tab },
                         icon = {
-                            Icon(imageVector = tab.icon, contentDescription = tab.label)
+                            Icon(imageVector = tab.icon, contentDescription = label)
                         },
-                        label = { Text(tab.label) },
+                        label = { Text(label) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = LetterboxdGreen,
                             selectedTextColor = LetterboxdGreen,
@@ -135,9 +144,10 @@ fun DayBoxedApp(
         LogComposerSheet(
             initialDate = date,
             allEntriesByDate = entriesByDate,
+            trackers = selectedProfile?.dailyTrackers.orEmpty(),
             onDismiss = { composerDate = null },
-            onSave = { dateStr, note, rating ->
-                viewModel.saveEntry(dateStr, note, rating)
+            onSave = { dateStr, note, rating, trackerValues ->
+                viewModel.saveEntry(dateStr, note, rating, trackerValues)
             },
             onDelete = { dateStr ->
                 viewModel.deleteEntry(dateStr)

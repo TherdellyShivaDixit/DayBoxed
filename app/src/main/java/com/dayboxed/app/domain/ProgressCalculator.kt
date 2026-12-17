@@ -9,7 +9,7 @@ data class PeriodStats(
     val loggedCount: Int,
     val totalDaysInPeriod: Int,
     val averageRating: Float?,
-    val histogram: Map<Float, Int>, // Keys: 0.0f, 0.5f, 1.0f ... 5.0f
+    val histogram: Map<Float, Int>, // Keys: 0.5f, 1.0f ... 5.0f
     val currentStreak: Int
 )
 
@@ -27,18 +27,25 @@ object ProgressCalculator {
         val startStr = startDate.toString()
         val endStr = endDate.toString()
         val filtered = allEntries
-            .filter { it.date >= startStr && it.date <= endStr && it.status == "logged" }
+            .filter {
+                it.date >= startStr &&
+                    it.date <= endStr &&
+                    it.date <= today.toString() &&
+                    it.status == "logged"
+            }
             .sortedByDescending { it.date }
 
         val histogram = LinkedHashMap<Float, Int>()
         ALL_RATING_STEPS.forEach { step -> histogram[step] = 0 }
         filtered.forEach { entry ->
-            val snapped = (entry.rating * 2f).toInt().coerceIn(0, 10) / 2f
+            val snapped = (entry.rating * 2f).toInt().coerceIn(1, 10) / 2f
             histogram[snapped] = (histogram[snapped] ?: 0) + 1
         }
 
         val totalDays = (endDate.toEpochDay() - startDate.toEpochDay() + 1).toInt().coerceAtLeast(1)
-        val avg = if (filtered.isEmpty()) null else filtered.map { it.rating }.average().toFloat()
+        val avg = if (filtered.isEmpty()) null else {
+            filtered.map { it.rating.coerceIn(0.5f, 5f) }.average().toFloat()
+        }
 
         return PeriodStats(
             entries = filtered,
@@ -64,7 +71,10 @@ object ProgressCalculator {
     }
 
     fun calculateStreak(allEntries: List<DiaryEntry>, today: LocalDate = LocalDate.now()): Int {
-        val loggedDates = allEntries.filter { it.status == "logged" }.map { it.date }.toHashSet()
+        val loggedDates = allEntries
+            .filter { it.status == "logged" && it.date <= today.toString() }
+            .map { it.date }
+            .toHashSet()
         var cursor = if (loggedDates.contains(today.toString())) today else today.minusDays(1)
         var streak = 0
         while (loggedDates.contains(cursor.toString())) {
