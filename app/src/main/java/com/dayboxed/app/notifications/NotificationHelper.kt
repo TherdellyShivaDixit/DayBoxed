@@ -61,7 +61,7 @@ object NotificationHelper {
             openComposer = true,
             targetDate = today.toString()
         )
-        val quote = ReminderQuoteProvider.next(context)
+        val quote = ReminderQuoteProvider.forDate(context, today)
 
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -89,7 +89,7 @@ object NotificationHelper {
             openComposer = true,
             targetDate = yesterday.toString()
         )
-        val quote = ReminderQuoteProvider.next(context)
+        val quote = ReminderQuoteProvider.forDate(context, yesterday.plusDays(1))
 
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
             .setSmallIcon(R.drawable.ic_notification)

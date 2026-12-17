@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,13 +22,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -53,12 +60,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayboxed.app.R
 import com.dayboxed.app.data.local.AppLanguages
 import com.dayboxed.app.data.local.DailyTracker
 import com.dayboxed.app.data.local.ProfileEntity
+import com.dayboxed.app.data.repository.ProfileCreationResult
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.HairlineBorder
 import com.dayboxed.app.ui.theme.LetterboxdGreen
@@ -84,6 +93,8 @@ fun SettingsScreen(
     val selectedProfileId by viewModel.selectedProfileId.collectAsState()
     val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId }
     val signInCancelled = stringResource(R.string.sign_in_cancelled)
+    var pendingTrackerId by remember(selectedProfileId) { mutableStateOf<String?>(null) }
+    var showCreateProfileDialog by remember { mutableStateOf(false) }
 
     val signInLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -199,19 +210,36 @@ fun SettingsScreen(
                     title = stringResource(R.string.daily_trackers_title),
                     subtitle = stringResource(R.string.daily_trackers_description)
                 )
-                if (profiles.size > 1) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        profiles.forEach { profile ->
-                            FilterChip(
-                                selected = profile.id == selectedProfileId,
-                                onClick = { viewModel.setSelectedProfileId(profile.id) },
-                                label = { Text(profile.name) }
-                            )
-                        }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    profiles.forEach { profile ->
+                        FilterChip(
+                            selected = profile.id == selectedProfileId,
+                            onClick = { viewModel.setSelectedProfileId(profile.id) },
+                            label = { Text(profile.name) }
+                        )
+                    }
+                    IconButton(
+                        onClick = { showCreateProfileDialog = true },
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(SlateElevated)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.add_profile),
+                            tint = LetterboxdGreen
+                        )
                     }
                 }
                 val trackers = selectedProfile?.dailyTrackers.orEmpty()
-                if (trackers.isEmpty()) {
+                if (trackers.isEmpty() && pendingTrackerId == null) {
                     Text(
                         text = stringResource(R.string.no_trackers),
                         color = TextMuted,
@@ -221,9 +249,9 @@ fun SettingsScreen(
                 trackers.forEach { tracker ->
                     TrackerEditorRow(
                         tracker = tracker,
-                        onNameChange = { newName ->
+                        onNameCommit = { newName ->
                             updateTrackers(viewModel, selectedProfile, trackers, tracker.id) { current ->
-                                current.copy(name = newName.take(32))
+                                current.copy(name = newName)
                             }
                         },
                         onRemove = {
@@ -236,16 +264,29 @@ fun SettingsScreen(
                         }
                     )
                 }
+                pendingTrackerId?.let { trackerId ->
+                    selectedProfile?.let { profile ->
+                        TrackerEditorRow(
+                            tracker = DailyTracker(trackerId, ""),
+                            isDraft = true,
+                            onNameCommit = { name ->
+                                viewModel.setDailyTrackers(
+                                    profile.id,
+                                    trackers + DailyTracker(trackerId, name)
+                                )
+                                pendingTrackerId = null
+                            },
+                            onRemove = { pendingTrackerId = null }
+                        )
+                    }
+                }
                 Button(
                     onClick = {
-                        if (selectedProfile != null) {
-                            viewModel.setDailyTrackers(
-                                selectedProfile.id,
-                                trackers + DailyTracker(UUID.randomUUID().toString(), "")
-                            )
-                        }
+                        pendingTrackerId = UUID.randomUUID().toString()
                     },
-                    enabled = selectedProfile != null && trackers.size < 5,
+                    enabled = selectedProfile != null &&
+                        trackers.size < 5 &&
+                        pendingTrackerId == null,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SlateElevated,
                         contentColor = LetterboxdGreen
@@ -256,6 +297,7 @@ fun SettingsScreen(
                     Text(stringResource(R.string.add_tracker))
                 }
             }
+
         }
 
         item {
@@ -289,6 +331,14 @@ fun SettingsScreen(
                 )
             }
         }
+
+    }
+
+    if (showCreateProfileDialog) {
+        CreateProfileDialog(
+            viewModel = viewModel,
+            onDismiss = { showCreateProfileDialog = false }
+        )
     }
 }
 
@@ -322,15 +372,32 @@ private fun SettingsSectionTitle(title: String, subtitle: String? = null) {
 @Composable
 private fun TrackerEditorRow(
     tracker: DailyTracker,
-    onNameChange: (String) -> Unit,
+    isDraft: Boolean = false,
+    onNameCommit: (String) -> Unit,
     onRemove: () -> Unit
 ) {
+    var draftName by remember(tracker.id, tracker.name) {
+        mutableStateOf(tracker.name)
+    }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val committedName = draftName.trim().take(32)
+    val canCommit = committedName.isNotEmpty() &&
+        (isDraft || committedName != tracker.name)
+    val commit = {
+        if (canCommit) {
+            onNameCommit(committedName)
+            focusManager.clearFocus()
+        }
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(
-            value = tracker.name,
-            onValueChange = onNameChange,
+            value = draftName,
+            onValueChange = { draftName = it.take(32) },
             singleLine = true,
             placeholder = { Text(stringResource(R.string.tracker_name_placeholder)) },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { commit() }),
             modifier = Modifier.weight(1f),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = TextPrimary,
@@ -340,6 +407,13 @@ private fun TrackerEditorRow(
                 cursorColor = LetterboxdGreen
             )
         )
+        IconButton(onClick = { commit() }, enabled = canCommit) {
+            Icon(
+                Icons.Rounded.Check,
+                contentDescription = stringResource(R.string.save_tracker),
+                tint = if (canCommit) LetterboxdGreen else TextMuted
+            )
+        }
         IconButton(onClick = onRemove) {
             Icon(
                 Icons.Rounded.DeleteOutline,
@@ -348,6 +422,82 @@ private fun TrackerEditorRow(
             )
         }
     }
+}
+
+@Composable
+private fun CreateProfileDialog(
+    viewModel: DayBoxedViewModel,
+    onDismiss: () -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isCreating by remember { mutableStateOf(false) }
+    val emptyNameError = stringResource(R.string.profile_name_required)
+    val duplicateNameError = stringResource(R.string.profile_name_duplicate)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.create_profile_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                        value = name,
+                        onValueChange = {
+                            name = it.take(32)
+                            errorMessage = null
+                        },
+                        singleLine = true,
+                        label = { Text(stringResource(R.string.profile_name_placeholder)) },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (name.isNotBlank() && !isCreating) {
+                                    isCreating = true
+                                    viewModel.createProfile(name) { result ->
+                                        isCreating = false
+                                        when (result) {
+                                            is ProfileCreationResult.Created -> onDismiss()
+                                            ProfileCreationResult.EmptyName -> errorMessage = emptyNameError
+                                            ProfileCreationResult.NameAlreadyExists ->
+                                                errorMessage = duplicateNameError
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                )
+                errorMessage?.let { message ->
+                        Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && !isCreating,
+                onClick = {
+                        if (!isCreating) {
+                            isCreating = true
+                            viewModel.createProfile(name) { result ->
+                                isCreating = false
+                                when (result) {
+                                    is ProfileCreationResult.Created -> onDismiss()
+                                    ProfileCreationResult.EmptyName -> errorMessage = emptyNameError
+                                    ProfileCreationResult.NameAlreadyExists ->
+                                        errorMessage = duplicateNameError
+                                }
+                            }
+                        }
+                }
+            ) {
+                Text(stringResource(R.string.create_profile_action))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel_action))
+            }
+        }
+    )
 }
 
 @Composable

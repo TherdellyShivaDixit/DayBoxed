@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">آجُک یاد بہترین پٮ۪ٹھ +%1$s★ بہتر</string>
     <string name="memory_compare_lower">آج %1$s★، بہترین یاد %2$s★</string>
     <string name="memory_compare_equal">آج چھُ پنٛنۍ بہترین %1$s★ یاد برابر</string>
+    <string name="save_tracker">ٹریکر ناوٕ محفوظ کٔریو</string>
+    <string name="add_profile">پروفایل جمع کٔریو</string>
+    <string name="create_profile_title">پروفایل بناویو</string>
+    <string name="profile_name_placeholder">پروفایلُک ناوٕ</string>
+    <string name="profile_name_required">پروفایلُک ناوٕ دٔزیو۔</string>
+    <string name="profile_name_duplicate">یہِ ناوٕچ پروفایل پَہلٕے چھِ موجود۔</string>
+    <string name="create_profile_action">بناویو</string>
 </resources>

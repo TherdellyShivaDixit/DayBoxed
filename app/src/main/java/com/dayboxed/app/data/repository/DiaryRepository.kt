@@ -2,6 +2,7 @@ package com.dayboxed.app.data.repository
 
 import com.dayboxed.app.data.local.AppPreferences
 import com.dayboxed.app.data.local.DailyTracker
+import com.dayboxed.app.data.local.DayBoxedDatabase
 import com.dayboxed.app.data.local.DiaryDao
 import com.dayboxed.app.data.local.DiaryEntry
 import com.dayboxed.app.data.local.ProfileDao
@@ -10,12 +11,20 @@ import com.dayboxed.app.data.remote.DriveSyncResult
 import com.dayboxed.app.data.remote.GoogleDriveSyncManager
 import com.dayboxed.app.domain.MemoryEngine
 import com.dayboxed.app.domain.OnThisDayMemory
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import java.util.UUID
+
+sealed interface ProfileCreationResult {
+    data class Created(val profile: ProfileEntity) : ProfileCreationResult
+    data object EmptyName : ProfileCreationResult
+    data object NameAlreadyExists : ProfileCreationResult
+}
 
 class DiaryRepository(
+    private val database: DayBoxedDatabase,
     private val diaryDao: DiaryDao,
     private val profileDao: ProfileDao,
     val driveSyncManager: GoogleDriveSyncManager,
@@ -74,8 +83,20 @@ class DiaryRepository(
     }
 
     // Profile management
-    suspend fun createProfile(profile: ProfileEntity) {
+    suspend fun createProfile(name: String): ProfileCreationResult {
+        val normalizedName = name.trim()
+        if (normalizedName.isEmpty()) return ProfileCreationResult.EmptyName
+
+        if (profileDao.getAllProfilesOnce().any { it.name.equals(normalizedName, ignoreCase = true) }) {
+            return ProfileCreationResult.NameAlreadyExists
+        }
+
+        val profile = ProfileEntity(
+            id = UUID.randomUUID().toString(),
+            name = normalizedName
+        )
         profileDao.upsertProfile(profile)
+        return ProfileCreationResult.Created(profile)
     }
 
     suspend fun updateProfileTrackers(profileId: String, trackers: List<DailyTracker>) {
@@ -110,10 +131,14 @@ class DiaryRepository(
 
     suspend fun restoreFromDrive(): DriveSyncResult {
         val (result, backup) = driveSyncManager.downloadBackup()
-        if (result is DriveSyncResult.Success && backup != null) {
+        if (result !is DriveSyncResult.Success) return result
+        if (backup == null) {
+            return DriveSyncResult.Error("Google Drive returned a success response without backup data.")
+        }
+
+        database.withTransaction {
             val localByProfileAndDate = diaryDao.getAllEntriesAcrossProfiles()
                 .associateBy { "${it.profileId}_${it.date}" }
-
             val merged = backup.entries.orEmpty().map { remote ->
                 val key = "${remote.profileId}_${remote.date}"
                 val local = localByProfileAndDate[key]
@@ -124,7 +149,7 @@ class DiaryRepository(
             }
             diaryDao.upsertAll(merged.values.toList())
 
-            backup.profiles.orEmpty().forEach { remote ->
+            for (remote in backup.profiles.orEmpty()) {
                 val local = profileDao.getProfileById(remote.id)
                 profileDao.upsertProfile(
                     ProfileEntity(
@@ -135,8 +160,9 @@ class DiaryRepository(
                     )
                 )
             }
-            preferences.lastSyncTimestamp = System.currentTimeMillis()
         }
+
+        preferences.lastSyncTimestamp = System.currentTimeMillis()
         return result
     }
 }

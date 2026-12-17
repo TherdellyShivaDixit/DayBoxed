@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">अज्ज तुंदी सबतूं चंगी याद कोला +%1$s★ बेहतर</string>
     <string name="memory_compare_lower">अज्ज %1$s★, सबतूं चंगी याद %2$s★</string>
     <string name="memory_compare_equal">अज्ज तुंदी सबतूं चंगी %1$s★ याद दे बराबर</string>
+    <string name="save_tracker">ट्रैकर दा नांऽ बचाओ</string>
+    <string name="add_profile">प्रोफाइल जोड़ो</string>
+    <string name="create_profile_title">प्रोफाइल बनाओ</string>
+    <string name="profile_name_placeholder">प्रोफाइल दा नांऽ</string>
+    <string name="profile_name_required">प्रोफाइल दा नांऽ लिखो।</string>
+    <string name="profile_name_duplicate">इस नांऽ दा प्रोफाइल पैह्लें गै ऐ।</string>
+    <string name="create_profile_action">बनाओ</string>
 </resources>

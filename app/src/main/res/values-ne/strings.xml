@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">आजको सम्झना उत्कृष्टभन्दा +%1$s★ राम्रो</string>
     <string name="memory_compare_lower">आज %1$s★, उत्कृष्ट सम्झना %2$s★</string>
     <string name="memory_compare_equal">आज तपाईंको उत्कृष्ट %1$s★ सम्झनासँग बराबर</string>
+    <string name="save_tracker">ट्र्याकरको नाम सुरक्षित गर्नुहोस्</string>
+    <string name="add_profile">प्रोफाइल थप्नुहोस्</string>
+    <string name="create_profile_title">प्रोफाइल सिर्जना गर्नुहोस्</string>
+    <string name="profile_name_placeholder">प्रोफाइलको नाम</string>
+    <string name="profile_name_required">प्रोफाइलको नाम लेख्नुहोस्।</string>
+    <string name="profile_name_duplicate">यो नामको प्रोफाइल पहिले नै छ।</string>
+    <string name="create_profile_action">सिर्जना गर्नुहोस्</string>
 </resources>

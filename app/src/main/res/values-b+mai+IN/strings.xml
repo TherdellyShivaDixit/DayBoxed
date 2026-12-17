@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">आइ सर्वोत्तम स्मृतिसँ +%1$s★ नीक</string>
     <string name="memory_compare_lower">आइ %1$s★, सर्वोत्तम स्मृति %2$s★</string>
     <string name="memory_compare_equal">आइ अहाँक सर्वोत्तम %1$s★ स्मृतिक बराबर</string>
+    <string name="save_tracker">ट्रैकरक नाम सहेजू</string>
+    <string name="add_profile">प्रोफाइल जोड़ू</string>
+    <string name="create_profile_title">प्रोफाइल बनाउ</string>
+    <string name="profile_name_placeholder">प्रोफाइलक नाम</string>
+    <string name="profile_name_required">प्रोफाइलक नाम लिखू।</string>
+    <string name="profile_name_duplicate">एहि नामक प्रोफाइल पहिनेसँ अछि।</string>
+    <string name="create_profile_action">बनाउ</string>
 </resources>

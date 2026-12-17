@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">दिनै नोंथांनि गोजौ मोननायनिख्रुइ +%1$s★ गोजौ</string>
     <string name="memory_compare_lower">दिनै %1$s★, गोजौ मोननाय %2$s★</string>
     <string name="memory_compare_equal">दिनै नोंथांनि गोजौ %1$s★ मोननायजों समान</string>
+    <string name="save_tracker">ट्रैकरनि मुं सुथाब</string>
+    <string name="add_profile">प्रोफाइल दाजाब</string>
+    <string name="create_profile_title">प्रोफाइल सोरज</string>
+    <string name="profile_name_placeholder">प्रोफाइलनि मुं</string>
+    <string name="profile_name_required">मोनसे प्रोफाइलनि मुं लिर।</string>
+    <string name="profile_name_duplicate">बे मुंजों मोनसे प्रोफाइल दं।</string>
+    <string name="create_profile_action">सोरज</string>
 </resources>

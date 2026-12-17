@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">तिहिंञाक् पोरों बेस खोन +%1$s★ बेस</string>
     <string name="memory_compare_lower">तिहिंञ %1$s★, बेस पोरों %2$s★</string>
     <string name="memory_compare_equal">तिहिंञ आमाक् बेस %1$s★ पोरों सांव सोमान</string>
+    <string name="save_tracker">ट्रैकर ञुतुम सांचाव</string>
+    <string name="add_profile">प्रोफाइल सेलेद</string>
+    <string name="create_profile_title">प्रोफाइल तेयार</string>
+    <string name="profile_name_placeholder">प्रोफाइल ञुतुम</string>
+    <string name="profile_name_required">मित् प्रोफाइल ञुतुम ओल मे।</string>
+    <string name="profile_name_duplicate">नोवा ञुतुम रे प्रोफाइल मेनाक् आ।</string>
+    <string name="create_profile_action">तेयार</string>
 </resources>

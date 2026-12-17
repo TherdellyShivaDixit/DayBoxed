@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">आयजची याद बऱ्यांतल्यान +%1$s★ बरी</string>
     <string name="memory_compare_lower">आयज %1$s★, बरी याद %2$s★</string>
     <string name="memory_compare_equal">आयज तुमच्या बऱ्या %1$s★ यादीक सारको</string>
+    <string name="save_tracker">ट्रॅकराचें नांव जतन करात</string>
+    <string name="add_profile">प्रोफायल जोडात</string>
+    <string name="create_profile_title">प्रोफायल तयार करात</string>
+    <string name="profile_name_placeholder">प्रोफायलाचें नांव</string>
+    <string name="profile_name_required">प्रोफायलाचें नांव दिवचें.</string>
+    <string name="profile_name_duplicate">ह्या नांवाचें प्रोफायल आदींच आसा.</string>
+    <string name="create_profile_action">तयार करात</string>
 </resources>

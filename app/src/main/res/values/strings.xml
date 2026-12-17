@@ -10,7 +10,14 @@
     <string name="no_trackers">No trackers yet.</string>
     <string name="add_tracker">Add tracker</string>
     <string name="tracker_name_placeholder">Tracker name</string>
+    <string name="save_tracker">Save tracker name</string>
     <string name="remove_tracker">Remove tracker</string>
+    <string name="add_profile">Add profile</string>
+    <string name="create_profile_title">Create profile</string>
+    <string name="profile_name_placeholder">Profile name</string>
+    <string name="profile_name_required">Enter a profile name.</string>
+    <string name="profile_name_duplicate">A profile with this name already exists.</string>
+    <string name="create_profile_action">Create</string>
     <string name="language_title">Language</string>
     <string name="notifications_title">Reminders</string>
     <string name="daily_reminders_title">Daily log reminders</string>

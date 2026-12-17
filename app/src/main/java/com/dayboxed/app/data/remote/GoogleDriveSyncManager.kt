@@ -3,6 +3,7 @@ package com.dayboxed.app.data.remote
 import android.accounts.Account
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.dayboxed.app.data.local.DailyTracker
 import com.dayboxed.app.data.local.DiaryEntry
 import com.dayboxed.app.data.local.ProfileEntity
@@ -23,6 +24,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
 data class DriveBackupPayload(
@@ -38,6 +40,37 @@ data class BackupProfile(
     val name: String,
     val createdAt: Long,
     val dailyTrackers: List<DailyTracker>? = null
+)
+
+private data class DriveBackupFileDto(
+    val app: String? = null,
+    val version: Int? = null,
+    val exportedAt: Long? = null,
+    val profiles: List<BackupProfileDto?>? = null,
+    val entries: List<BackupEntryDto?>? = null
+)
+
+private data class BackupProfileDto(
+    val id: String? = null,
+    val name: String? = null,
+    val createdAt: Long? = null,
+    val dailyTrackers: List<BackupTrackerDto?>? = null
+)
+
+private data class BackupTrackerDto(
+    val id: String? = null,
+    val name: String? = null
+)
+
+private data class BackupEntryDto(
+    val profileId: String? = null,
+    val date: String? = null,
+    val note: String? = null,
+    val rating: Float? = null,
+    val createdAt: Long? = null,
+    val updatedAt: Long? = null,
+    val status: String? = null,
+    val trackerValues: Map<String, Boolean>? = null
 )
 
 sealed class DriveSyncResult {
@@ -57,6 +90,7 @@ sealed class DriveSyncResult {
 class GoogleDriveSyncManager(private val context: Context) {
 
     companion object {
+        private const val TAG = "GoogleDriveSync"
         const val DRIVE_FILE_SCOPE = "https://www.googleapis.com/auth/drive.file"
         const val FOLDER_NAME = "DayBoxed"
         const val BACKUP_FILE_NAME = "dayboxed_backup.json"
@@ -143,9 +177,11 @@ class GoogleDriveSyncManager(private val context: Context) {
                 DriveSyncResult.Error("Drive upload failed. Check your connection and try again.")
             }
         } catch (recoverable: UserRecoverableAuthException) {
+            Log.w(TAG, "Google Drive upload requires renewed authorization.", recoverable)
             recoverable.intent?.let { DriveSyncResult.AuthNeeded(it) }
                 ?: DriveSyncResult.Error("Google Drive permission required.")
         } catch (e: Exception) {
+            Log.e(TAG, "Google Drive upload failed.", e)
             DriveSyncResult.Error(e.localizedMessage ?: "Unexpected Google Drive backup error.")
         }
     }
@@ -173,11 +209,24 @@ class GoogleDriveSyncManager(private val context: Context) {
 
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
+                    Log.e(TAG, "Google Drive download failed with HTTP ${response.code}.")
                     return@withContext DriveSyncResult.Error("Restore failed (HTTP ${response.code}).") to null
                 }
                 val body = response.body?.string().orEmpty()
-                val payload = gson.fromJson(body, DriveBackupPayload::class.java)
+                val file = gson.fromJson(body, DriveBackupFileDto::class.java)
                     ?: return@withContext DriveSyncResult.Error("The Google Drive backup is empty or invalid.") to null
+                if (file.app != "DayBoxed") {
+                    return@withContext DriveSyncResult.Error("The selected Google Drive file is not a DayBoxed backup.") to null
+                }
+                if (file.version != null && file.version > 3) {
+                    return@withContext DriveSyncResult.Error(
+                        "This backup uses an unsupported newer format (version ${file.version})."
+                    ) to null
+                }
+                if (file.entries == null && file.profiles == null) {
+                    return@withContext DriveSyncResult.Error("The DayBoxed backup does not contain profile or entry data.") to null
+                }
+                val payload = file.toBackupPayload()
                 val restored = payload.entries.orEmpty()
                 DriveSyncResult.Success(
                     restored.size,
@@ -185,10 +234,12 @@ class GoogleDriveSyncManager(private val context: Context) {
                 ) to payload
             }
         } catch (recoverable: UserRecoverableAuthException) {
+            Log.w(TAG, "Google Drive restore requires renewed authorization.", recoverable)
             val res = recoverable.intent?.let { DriveSyncResult.AuthNeeded(it) }
                 ?: DriveSyncResult.Error("Google Drive permission required.")
             res to null
         } catch (e: Exception) {
+            Log.e(TAG, "Google Drive restore failed.", e)
             DriveSyncResult.Error(e.localizedMessage ?: "Unexpected Google Drive restore error.") to null
         }
     }
@@ -197,7 +248,10 @@ class GoogleDriveSyncManager(private val context: Context) {
         val q = "mimeType='application/vnd.google-apps.folder' and name='$FOLDER_NAME' and trashed=false"
         val encodedQ = URLEncoder.encode(q, "UTF-8")
         val request = Request.Builder()
-            .url("$DRIVE_API_BASE?q=$encodedQ&fields=files(id,name)&spaces=drive")
+            .url(
+                "$DRIVE_API_BASE?q=$encodedQ&orderBy=modifiedTime%20desc&pageSize=10" +
+                    "&fields=files(id,name,modifiedTime)&spaces=drive"
+            )
             .header("Authorization", "Bearer $token")
             .get()
             .build()
@@ -238,7 +292,10 @@ class GoogleDriveSyncManager(private val context: Context) {
         val q = "'$folderId' in parents and name='$BACKUP_FILE_NAME' and trashed=false"
         val encodedQ = URLEncoder.encode(q, "UTF-8")
         val request = Request.Builder()
-            .url("$DRIVE_API_BASE?q=$encodedQ&fields=files(id,name)&spaces=drive")
+            .url(
+                "$DRIVE_API_BASE?q=$encodedQ&orderBy=modifiedTime%20desc&pageSize=10" +
+                    "&fields=files(id,name,modifiedTime)&spaces=drive"
+            )
             .header("Authorization", "Bearer $token")
             .get()
             .build()
@@ -289,4 +346,60 @@ class GoogleDriveSyncManager(private val context: Context) {
 
         httpClient.newCall(request).execute().use { return it.isSuccessful }
     }
+}
+
+private fun DriveBackupFileDto.toBackupPayload(): DriveBackupPayload {
+    val timestamp = exportedAt ?: System.currentTimeMillis()
+    val restoredProfiles = profiles.orEmpty().mapIndexed { index, profile ->
+        requireNotNull(profile) { "Backup profile at index $index is null." }
+        val id = profile.id?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("Backup profile at index $index has no ID.")
+        BackupProfile(
+            id = id,
+            name = profile.name?.takeIf { it.isNotBlank() } ?: id,
+            createdAt = profile.createdAt ?: timestamp,
+            dailyTrackers = profile.dailyTrackers?.mapIndexed { trackerIndex, tracker ->
+                requireNotNull(tracker) {
+                    "Tracker $trackerIndex in profile '$id' is null."
+                }
+                DailyTracker(
+                    id = tracker.id?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalArgumentException(
+                            "Tracker $trackerIndex in profile '$id' has no ID."
+                        ),
+                    name = tracker.name.orEmpty()
+                )
+            }
+        )
+    }
+    val restoredEntries = entries.orEmpty().mapIndexed { index, entry ->
+        requireNotNull(entry) { "Backup entry at index $index is null." }
+        val date = entry.date?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("Backup entry at index $index has no date.")
+        LocalDate.parse(date)
+        val status = if (entry.status == "planned") "planned" else "logged"
+        val createdAt = entry.createdAt ?: timestamp
+        DiaryEntry(
+            profileId = entry.profileId?.takeIf { it.isNotBlank() } ?: "personal",
+            date = date,
+            note = entry.note.orEmpty(),
+            rating = if (status == "planned") {
+                0f
+            } else {
+                (entry.rating ?: 0.5f).coerceIn(0.5f, 5f)
+            },
+            createdAt = createdAt,
+            updatedAt = entry.updatedAt ?: createdAt,
+            status = status,
+            trackerValues = entry.trackerValues.orEmpty()
+        )
+    }
+
+    return DriveBackupPayload(
+        app = app ?: "DayBoxed",
+        version = version ?: 1,
+        exportedAt = timestamp,
+        profiles = restoredProfiles,
+        entries = restoredEntries
+    )
 }

@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">இன்றைய நினைவு சிறந்ததை விட +%1$s★ உயர்வு</string>
     <string name="memory_compare_lower">இன்று %1$s★, சிறந்த நினைவு %2$s★</string>
     <string name="memory_compare_equal">இன்று உங்கள் சிறந்த %1$s★ நினைவுக்கு இணை</string>
+    <string name="save_tracker">டிராக்கர் பெயரைச் சேமி</string>
+    <string name="add_profile">சுயவிவரத்தைச் சேர்</string>
+    <string name="create_profile_title">சுயவிவரத்தை உருவாக்கு</string>
+    <string name="profile_name_placeholder">சுயவிவரப் பெயர்</string>
+    <string name="profile_name_required">சுயவிவரப் பெயரை உள்ளிடவும்.</string>
+    <string name="profile_name_duplicate">இந்தப் பெயரில் சுயவிவரம் ஏற்கனவே உள்ளது.</string>
+    <string name="create_profile_action">உருவாக்கு</string>
 </resources>

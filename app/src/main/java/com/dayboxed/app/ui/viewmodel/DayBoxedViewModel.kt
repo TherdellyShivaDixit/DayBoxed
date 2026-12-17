@@ -3,6 +3,7 @@ package com.dayboxed.app.ui.viewmodel
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -14,6 +15,7 @@ import com.dayboxed.app.data.local.DiaryEntry
 import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.data.remote.DriveSyncResult
 import com.dayboxed.app.data.repository.DiaryRepository
+import com.dayboxed.app.data.repository.ProfileCreationResult
 import com.dayboxed.app.domain.MemoryEngine
 import com.dayboxed.app.domain.OnThisDayMemory
 import com.dayboxed.app.notifications.AlarmScheduler
@@ -47,6 +49,10 @@ class DayBoxedViewModel(
     private val preferences: AppPreferences,
     private val appContext: Context
 ) : AndroidViewModel(application) {
+
+    companion object {
+        private const val TAG = "DayBoxedViewModel"
+    }
 
     val allProfiles: StateFlow<List<ProfileEntity>> = repository.allProfilesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -119,20 +125,36 @@ class DayBoxedViewModel(
             statusMessage = null
         )
         viewModelScope.launch {
-            val restoreResult = repository.restoreFromDrive()
-            val syncResult = when (restoreResult) {
-                is DriveSyncResult.Success,
-                DriveSyncResult.NoBackup -> repository.syncToDrive()
-                is DriveSyncResult.AuthNeeded -> {
-                    _settingsState.value = _settingsState.value.copy(
-                        isSyncing = false,
-                        pendingAuthRecoveryIntent = restoreResult.recoveryIntent
-                    )
-                    return@launch
+            try {
+                val restoreResult = repository.restoreFromDrive()
+                val hadExistingBackup = restoreResult is DriveSyncResult.Success
+                val syncResult = when (restoreResult) {
+                    is DriveSyncResult.Success,
+                    DriveSyncResult.NoBackup -> repository.syncToDrive()
+                    is DriveSyncResult.AuthNeeded -> {
+                        _settingsState.value = _settingsState.value.copy(
+                            isSyncing = false,
+                            pendingAuthRecoveryIntent = restoreResult.recoveryIntent
+                        )
+                        return@launch
+                    }
+                    is DriveSyncResult.Error -> restoreResult
                 }
-                is DriveSyncResult.Error -> restoreResult
+
+                val successMessage = when {
+                    syncResult is DriveSyncResult.Success && hadExistingBackup ->
+                        "Google Drive restore completed and the backup was synced."
+                    syncResult is DriveSyncResult.Success ->
+                        "No existing backup found; local data was backed up to Google Drive."
+                    else -> null
+                }
+                applyBackupResult(syncResult, successMessage)
+            } catch (e: Exception) {
+                Log.e(TAG, "Google Drive restore or sync failed.", e)
+                applyBackupResult(
+                    DriveSyncResult.Error(e.localizedMessage ?: "Google Drive restore failed.")
+                )
             }
-            applyBackupResult(syncResult)
         }
     }
 
@@ -183,12 +205,12 @@ class DayBoxedViewModel(
         }
     }
 
-    private fun applyBackupResult(result: DriveSyncResult) {
+    private fun applyBackupResult(result: DriveSyncResult, successMessage: String? = null) {
         when (result) {
             is DriveSyncResult.Success -> _settingsState.value = _settingsState.value.copy(
                 isSyncing = false,
                 lastSyncTimestamp = preferences.lastSyncTimestamp,
-                statusMessage = null
+                statusMessage = successMessage
             )
             is DriveSyncResult.AuthNeeded -> _settingsState.value = _settingsState.value.copy(
                 isSyncing = false,
@@ -259,6 +281,26 @@ class DayBoxedViewModel(
     fun setDailyTrackers(profileId: String, trackers: List<DailyTracker>) {
         viewModelScope.launch {
             repository.updateProfileTrackers(profileId, trackers)
+            syncProfileChangesIfEnabled()
+        }
+    }
+
+    fun createProfile(name: String, onResult: (ProfileCreationResult) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.createProfile(name)
+            if (result is ProfileCreationResult.Created) {
+                preferences.selectedProfileId = result.profile.id
+            }
+            onResult(result)
+            if (result is ProfileCreationResult.Created) {
+                syncProfileChangesIfEnabled()
+            }
+        }
+    }
+
+    private suspend fun syncProfileChangesIfEnabled() {
+        if (preferences.backupEnabled && repository.driveSyncManager.getLastSignedInAccount() != null) {
+            applyBackupResult(repository.syncToDrive())
         }
     }
 

@@ -53,4 +53,11 @@
     <string name="memory_compare_beat">আজি আপোনাৰ শ্ৰেষ্ঠ স্মৃতিতকৈ +%1$s★ ভাল</string>
     <string name="memory_compare_lower">আজি %1$s★, শ্ৰেষ্ঠ স্মৃতি %2$s★</string>
     <string name="memory_compare_equal">আজি আপোনাৰ শ্ৰেষ্ঠ %1$s★ স্মৃতিৰ সমান</string>
+    <string name="save_tracker">ট্ৰেকাৰৰ নাম সংৰক্ষণ কৰক</string>
+    <string name="add_profile">প্ৰ’ফাইল যোগ কৰক</string>
+    <string name="create_profile_title">প্ৰ’ফাইল সৃষ্টি কৰক</string>
+    <string name="profile_name_placeholder">প্ৰ’ফাইলৰ নাম</string>
+    <string name="profile_name_required">এটা প্ৰ’ফাইলৰ নাম লিখক।</string>
+    <string name="profile_name_duplicate">এই নামেৰে এটা প্ৰ’ফাইল ইতিমধ্যে আছে।</string>
+    <string name="create_profile_action">সৃষ্টি কৰক</string>
 </resources>

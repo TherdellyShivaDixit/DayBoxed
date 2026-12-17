@@ -128,6 +128,7 @@ fun DayBoxedApp(
 
             DayBoxedTab.PROGRESS -> ProgressScreen(
                 entries = entries,
+                trackers = selectedProfile?.dailyTrackers.orEmpty(),
                 onDateClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
                 modifier = Modifier.padding(innerPadding)
             )
