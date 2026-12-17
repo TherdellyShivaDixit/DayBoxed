@@ -1,5 +1,7 @@
 package com.dayboxed.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,6 +109,12 @@ fun InteractiveStarRatingPicker(
     val totalWidthPx = with(density) { totalWidthDp.toPx() }
     val currentRating by rememberUpdatedState(rating)
     val currentOnRatingChange by rememberUpdatedState(onRatingChange)
+    val haptics = rememberHapticsManager()
+    val animatedRating by animateFloatAsState(
+        targetValue = rating,
+        animationSpec = spring(stiffness = 850f, dampingRatio = 0.9f),
+        label = "Star rating fill"
+    )
 
     fun positionToHalfStar(x: Float): Float {
         if (x <= 0f) return minRating
@@ -128,14 +136,25 @@ fun InteractiveStarRatingPicker(
                 .pointerInput(totalWidthPx) {
                     detectTapGestures { offset ->
                         val picked = positionToHalfStar(offset.x)
-                        currentOnRatingChange(picked)
+                        if (picked != currentRating) {
+                            haptics.tick()
+                            currentOnRatingChange(picked)
+                        }
                     }
                 }
                 .pointerInput(totalWidthPx) {
-                    detectHorizontalDragGestures { change, _ ->
-                        change.consume()
-                        currentOnRatingChange(positionToHalfStar(change.position.x))
-                    }
+                    var lastEmittedRating = currentRating
+                    detectHorizontalDragGestures(
+                        onDragStart = { lastEmittedRating = currentRating }
+                    ) { change, _ ->
+                            change.consume()
+                            val picked = positionToHalfStar(change.position.x)
+                            if (picked != lastEmittedRating) {
+                                lastEmittedRating = picked
+                                haptics.tick()
+                                currentOnRatingChange(picked)
+                            }
+                        }
                 }
         ) {
             val starPx = starSize.toPx()
@@ -145,8 +164,8 @@ fun InteractiveStarRatingPicker(
                 val left = index * (starPx + gapPx)
                 val starNumber = index + 1
                 val fill = when {
-                    rating >= starNumber -> 1f
-                    rating >= starNumber - 0.5f -> 0.5f
+                    animatedRating >= starNumber -> 1f
+                    animatedRating >= starNumber - 0.5f -> 0.5f
                     else -> 0f
                 }
                 drawStarAt(

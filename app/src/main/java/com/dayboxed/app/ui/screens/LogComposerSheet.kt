@@ -1,5 +1,7 @@
 package com.dayboxed.app.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +53,7 @@ import com.dayboxed.app.data.local.DiaryEntry
 import com.dayboxed.app.data.local.DailyTracker
 import com.dayboxed.app.R
 import com.dayboxed.app.ui.components.InteractiveStarRatingPicker
+import com.dayboxed.app.ui.components.rememberHapticsManager
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.DangerRed
 import com.dayboxed.app.ui.theme.HairlineBorder
@@ -85,6 +89,7 @@ fun LogComposerSheet(
     }
     var trackerValues by remember { mutableStateOf(existingEntry?.trackerValues.orEmpty()) }
     var showDatePicker by remember { mutableStateOf(false) }
+    val haptics = rememberHapticsManager()
 
     // Determine if the selected date is a future date (planned) vs today/past (logged)
     val isFutureDate = selectedDate > LocalDate.now()
@@ -157,6 +162,7 @@ fun LogComposerSheet(
                     if (existingEntry != null) {
                         IconButton(
                             onClick = {
+                                haptics.reject()
                                 onDelete(selectedDate.toString())
                                 onDismiss()
                             }
@@ -288,14 +294,25 @@ fun LogComposerSheet(
                     letterSpacing = 1.sp
                 )
                 trackers.forEach { tracker ->
+                    val checked = trackerValues[tracker.id] == true
+                    val checkboxScale by animateFloatAsState(
+                        targetValue = if (checked) 1.06f else 1f,
+                        animationSpec = spring(stiffness = 800f, dampingRatio = 0.72f),
+                        label = "Tracker checkbox scale"
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Checkbox(
-                            checked = trackerValues[tracker.id] == true,
+                            checked = checked,
                             onCheckedChange = { checked ->
+                                haptics.selection()
                                 trackerValues = trackerValues + (tracker.id to checked)
+                            },
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = checkboxScale
+                                scaleY = checkboxScale
                             }
                         )
                         Text(
@@ -311,6 +328,7 @@ fun LogComposerSheet(
 
             Button(
                 onClick = {
+                    haptics.confirm()
                     onSave(
                         selectedDate.toString(),
                         note.trim(),
@@ -364,6 +382,7 @@ fun LogComposerSheet(
             confirmButton = {
                 TextButton(
                     onClick = {
+                    haptics.selection()
                         datePickerState.selectedDateMillis?.let { millis ->
                             selectedDate = Instant.ofEpochMilli(millis)
                                 .atZone(ZoneOffset.UTC)

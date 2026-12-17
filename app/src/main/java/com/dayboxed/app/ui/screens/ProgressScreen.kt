@@ -1,5 +1,16 @@
 package com.dayboxed.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +57,7 @@ import com.dayboxed.app.data.local.DiaryEntry
 import com.dayboxed.app.data.local.DailyTracker
 import com.dayboxed.app.domain.ProgressCalculator
 import com.dayboxed.app.ui.components.RatingHistogram
+import com.dayboxed.app.ui.components.rememberHapticsManager
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.HairlineBorder
 import com.dayboxed.app.ui.theme.LetterboxdGreen
@@ -63,16 +75,16 @@ import java.time.temporal.TemporalAdjusters
 private enum class ProgressPeriod { WEEK, MONTH }
 
 private val ratingColorStops = listOf(
-    Color(0xFFC62828),
-    Color(0xFFE53935),
-    Color(0xFFF4511E),
-    Color(0xFFEF6C00),
-    Color(0xFFFB8C00),
-    Color(0xFFFFC107),
-    Color(0xFFD4E157),
-    Color(0xFF9CCC65),
-    Color(0xFF66BB6A),
-    Color(0xFF2E7D32)
+    Color(0xFF8F4149),
+    Color(0xFF99494A),
+    Color(0xFFA4524A),
+    Color(0xFFA85B46),
+    Color(0xFFA96347),
+    Color(0xFF966143),
+    Color(0xFF576F51),
+    Color(0xFF56734F),
+    Color(0xFF4F7954),
+    Color(0xFF376D4A)
 )
 
 @Composable
@@ -85,6 +97,7 @@ fun ProgressScreen(
     var period by remember { mutableStateOf(ProgressPeriod.WEEK) }
     var weekOffset by remember { mutableIntStateOf(0) }
     var monthOffset by remember { mutableIntStateOf(0) }
+    val haptics = rememberHapticsManager()
 
     val today = remember { LocalDate.now() }
     val currentWeekStart = remember(today, weekOffset) {
@@ -135,13 +148,23 @@ fun ProgressScreen(
                 PeriodTabButton(
                     label = stringResource(R.string.week_label),
                     selected = period == ProgressPeriod.WEEK,
-                    onClick = { period = ProgressPeriod.WEEK },
+                    onClick = {
+                        if (period != ProgressPeriod.WEEK) {
+                            haptics.selection()
+                            period = ProgressPeriod.WEEK
+                        }
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 PeriodTabButton(
                     label = stringResource(R.string.month_label),
                     selected = period == ProgressPeriod.MONTH,
-                    onClick = { period = ProgressPeriod.MONTH },
+                    onClick = {
+                        if (period != ProgressPeriod.MONTH) {
+                            haptics.selection()
+                            period = ProgressPeriod.MONTH
+                        }
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -170,6 +193,7 @@ fun ProgressScreen(
             ) {
                 IconButton(
                     onClick = {
+                        haptics.selection()
                         if (period == ProgressPeriod.WEEK) weekOffset-- else monthOffset--
                     }
                 ) {
@@ -180,16 +204,30 @@ fun ProgressScreen(
                     )
                 }
 
-                Text(
-                    text = label,
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                AnimatedContent(
+                    targetState = label,
+                    transitionSpec = {
+                        (slideInVertically(
+                            animationSpec = spring(stiffness = 750f, dampingRatio = 0.9f)
+                        ) { it / 5 } + fadeIn(animationSpec = tween(120))) togetherWith
+                            (slideOutVertically(
+                                animationSpec = spring(stiffness = 750f, dampingRatio = 0.9f)
+                            ) { -it / 5 } + fadeOut(animationSpec = tween(100)))
+                    },
+                    label = "Progress period label"
+                ) { visibleLabel ->
+                    Text(
+                        text = visibleLabel,
+                        color = TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
 
                 IconButton(
                     onClick = {
                         if (canGoNext) {
+                            haptics.selection()
                             if (period == ProgressPeriod.WEEK) weekOffset++ else monthOffset++
                         }
                     },
@@ -227,22 +265,37 @@ fun ProgressScreen(
 
         // Week 7-day strip OR Month heatmap calendar
         item {
-            if (period == ProgressPeriod.WEEK) {
-                WeekStripCard(
-                    weekStart = currentWeekStart,
-                    today = today,
-                    entryMap = entryMap,
-                    trackers = trackers,
-                    onDateClick = onDateClick
-                )
-            } else {
-                MonthHeatmapCard(
-                    yearMonth = currentMonth,
-                    today = today,
-                    entryMap = entryMap,
-                    trackers = trackers,
-                    onDateClick = onDateClick
-                )
+            AnimatedContent(
+                targetState = period to when (period) {
+                    ProgressPeriod.WEEK -> currentWeekStart.toString()
+                    ProgressPeriod.MONTH -> currentMonth.toString()
+                },
+                transitionSpec = {
+                    (slideInHorizontally(
+                        animationSpec = spring(stiffness = 700f, dampingRatio = 0.9f)
+                    ) { it / 14 } + fadeIn()) togetherWith
+                        (slideOutHorizontally(
+                            animationSpec = spring(stiffness = 700f, dampingRatio = 0.9f)
+                        ) { -it / 14 } + fadeOut())
+                },
+                label = "Progress calendar transition"
+            ) { visibleState ->
+                when (visibleState.first) {
+                    ProgressPeriod.WEEK -> WeekStripCard(
+                        weekStart = LocalDate.parse(visibleState.second),
+                        today = today,
+                        entryMap = entryMap,
+                        trackers = trackers,
+                        onDateClick = onDateClick
+                    )
+                    ProgressPeriod.MONTH -> MonthHeatmapCard(
+                        yearMonth = YearMonth.parse(visibleState.second),
+                        today = today,
+                        entryMap = entryMap,
+                        trackers = trackers,
+                        onDateClick = onDateClick
+                    )
+                }
             }
         }
 
@@ -282,10 +335,15 @@ private fun PeriodTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val selectedColor by animateColorAsState(
+        targetValue = if (selected) LetterboxdGreen else SlateSurface,
+        animationSpec = spring(stiffness = 750f, dampingRatio = 0.9f),
+        label = "Progress period selection"
+    )
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) LetterboxdGreen else SlateSurface)
+            .background(selectedColor)
             .clickable(onClick = onClick)
             .padding(vertical = 9.dp),
         contentAlignment = Alignment.Center
@@ -352,16 +410,19 @@ private fun WeekStripCard(
             val entry = entryMap[date.toString()]
             val isFuture = date.isAfter(today)
             val entryColor = entry?.let { ratingColor(it.rating) }
+            val tileColor by animateColorAsState(
+                targetValue = entryColor
+                    ?: SlateElevated.copy(alpha = if (isFuture) 0.35f else 0.8f),
+                animationSpec = spring(stiffness = 800f, dampingRatio = 0.9f),
+                label = "Week rating tile color"
+            )
             val trackerStatuses = trackerStatuses(entry, trackers)
 
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        entryColor
-                            ?: SlateElevated.copy(alpha = if (isFuture) 0.35f else 0.8f)
-                    )
+                    .background(tileColor)
                     .then(
                         if (date == today) Modifier.border(1.dp, TextPrimary, RoundedCornerShape(8.dp))
                         else Modifier
@@ -441,6 +502,13 @@ private fun MonthHeatmapCard(
                         val entry = entryMap[date.toString()]
                         val isFuture = date.isAfter(today)
                         val entryColor = entry?.let { ratingColor(it.rating) }
+                        val tileColor by animateColorAsState(
+                            targetValue = entryColor
+                                ?: if (isFuture) CharcoalBg.copy(alpha = 0.45f)
+                                else HairlineBorder.copy(alpha = 0.65f),
+                            animationSpec = spring(stiffness = 800f, dampingRatio = 0.9f),
+                            label = "Month rating tile color"
+                        )
                         val statuses = trackerStatuses(entry, trackers)
 
                         Box(
@@ -448,11 +516,7 @@ private fun MonthHeatmapCard(
                                 .weight(1f)
                                 .aspectRatio(1f)
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    entryColor
-                                        ?: if (isFuture) CharcoalBg.copy(alpha = 0.45f)
-                                        else HairlineBorder.copy(alpha = 0.65f)
-                                )
+                                .background(tileColor)
                                 .then(
                                     if (date == today) Modifier.border(1.dp, TextPrimary, RoundedCornerShape(6.dp))
                                     else Modifier
@@ -501,7 +565,9 @@ private fun ratingColor(rating: Float): Color {
 }
 
 private fun contrastingTextColor(background: Color): Color =
-    if (background.luminance() > 0.45f) CharcoalBg else TextPrimary
+    if ((1.05f / (background.luminance() + 0.05f)) >=
+        ((background.luminance() + 0.05f) / (CharcoalBg.luminance() + 0.05f))
+    ) TextPrimary else CharcoalBg
 
 private fun trackerStatuses(
     entry: DiaryEntry?,
@@ -513,23 +579,21 @@ private fun trackerStatuses(
 @Composable
 private fun TrackerIndicatorDots(statuses: List<Boolean>) {
     Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(CharcoalBg.copy(alpha = 0.88f))
-            .border(1.dp, TextMuted.copy(alpha = 0.75f), CircleShape)
-            .padding(horizontal = 2.dp, vertical = 1.dp),
-        horizontalArrangement = Arrangement.spacedBy(1.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         statuses.forEach { completed ->
+            val color = if (completed) Color(0xFF00B66A) else Color(0xFFFF6B70)
+            val animatedColor by androidx.compose.animation.animateColorAsState(
+                targetValue = color,
+                animationSpec = spring(stiffness = 700f, dampingRatio = 0.9f),
+                label = "Tracker dot color"
+            )
             Box(
                 modifier = Modifier
-                    .size(5.dp)
+                    .size(4.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
-                    .padding(1.dp)
-                    .clip(CircleShape)
-                    .background(if (completed) Color(0xFF0B5D1E) else Color(0xFFE53935))
+                    .background(animatedColor)
             )
         }
     }

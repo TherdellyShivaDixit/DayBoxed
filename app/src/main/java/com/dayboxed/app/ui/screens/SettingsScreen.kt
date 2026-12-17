@@ -6,6 +6,8 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -68,6 +70,7 @@ import com.dayboxed.app.data.local.AppLanguages
 import com.dayboxed.app.data.local.DailyTracker
 import com.dayboxed.app.data.local.ProfileEntity
 import com.dayboxed.app.data.repository.ProfileCreationResult
+import com.dayboxed.app.ui.components.rememberHapticsManager
 import com.dayboxed.app.ui.theme.CharcoalBg
 import com.dayboxed.app.ui.theme.HairlineBorder
 import com.dayboxed.app.ui.theme.LetterboxdGreen
@@ -89,6 +92,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptics = rememberHapticsManager()
     val profiles by viewModel.allProfiles.collectAsState()
     val selectedProfileId by viewModel.selectedProfileId.collectAsState()
     val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId }
@@ -179,6 +183,7 @@ fun SettingsScreen(
                         checked = state.backupEnabled,
                         enabled = !state.isSyncing,
                         onCheckedChange = { enabled ->
+                            haptics.selection()
                             if (viewModel.setBackupEnabled(enabled)) {
                                 signInLauncher.launch(viewModel.getGoogleSignInIntent())
                             }
@@ -220,8 +225,24 @@ fun SettingsScreen(
                     profiles.forEach { profile ->
                         FilterChip(
                             selected = profile.id == selectedProfileId,
-                            onClick = { viewModel.setSelectedProfileId(profile.id) },
-                            label = { Text(profile.name) }
+                            onClick = {
+                                if (profile.id != selectedProfileId) {
+                                    haptics.selection()
+                                    viewModel.setSelectedProfileId(profile.id)
+                                }
+                            },
+                            label = {
+                                val labelColor by animateColorAsState(
+                                    targetValue = if (profile.id == selectedProfileId) {
+                                        LetterboxdGreen
+                                    } else {
+                                        TextSecondary
+                                    },
+                                    animationSpec = spring(stiffness = 750f, dampingRatio = 0.9f),
+                                    label = "Profile selection color"
+                                )
+                                Text(profile.name, color = labelColor)
+                            }
                         )
                     }
                     IconButton(
@@ -250,12 +271,14 @@ fun SettingsScreen(
                     TrackerEditorRow(
                         tracker = tracker,
                         onNameCommit = { newName ->
+                            haptics.confirm()
                             updateTrackers(viewModel, selectedProfile, trackers, tracker.id) { current ->
                                 current.copy(name = newName)
                             }
                         },
                         onRemove = {
                             if (selectedProfile != null) {
+                                haptics.reject()
                                 viewModel.setDailyTrackers(
                                     selectedProfile.id,
                                     trackers.filterNot { it.id == tracker.id }
@@ -270,6 +293,7 @@ fun SettingsScreen(
                             tracker = DailyTracker(trackerId, ""),
                             isDraft = true,
                             onNameCommit = { name ->
+                                haptics.confirm()
                                 viewModel.setDailyTrackers(
                                     profile.id,
                                     trackers + DailyTracker(trackerId, name)
@@ -306,6 +330,7 @@ fun SettingsScreen(
                 LanguagePicker(
                     selectedTag = state.languageTag,
                     onLanguageSelected = { language ->
+                        haptics.selection()
                         viewModel.setAppLanguage(language)
                         context.findActivity()?.recreate()
                     }
@@ -320,14 +345,20 @@ fun SettingsScreen(
                     title = stringResource(R.string.daily_reminders_title),
                     subtitle = stringResource(R.string.daily_reminders_description),
                     checked = state.remindersEnabled,
-                    onCheckedChange = viewModel::setRemindersEnabled
+                    onCheckedChange = {
+                        haptics.selection()
+                        viewModel.setRemindersEnabled(it)
+                    }
                 )
                 Spacer(Modifier.height(6.dp))
                 SettingSwitchRow(
                     title = stringResource(R.string.memory_reminder_title),
                     subtitle = stringResource(R.string.memory_reminder_description),
                     checked = state.memoryAlertEnabled,
-                    onCheckedChange = viewModel::setMemoryAlertEnabled
+                    onCheckedChange = {
+                        haptics.selection()
+                        viewModel.setMemoryAlertEnabled(it)
+                    }
                 )
             }
         }
@@ -429,6 +460,7 @@ private fun CreateProfileDialog(
     viewModel: DayBoxedViewModel,
     onDismiss: () -> Unit
 ) {
+    val haptics = rememberHapticsManager()
     var name by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isCreating by remember { mutableStateOf(false) }
@@ -456,10 +488,18 @@ private fun CreateProfileDialog(
                                     viewModel.createProfile(name) { result ->
                                         isCreating = false
                                         when (result) {
-                                            is ProfileCreationResult.Created -> onDismiss()
-                                            ProfileCreationResult.EmptyName -> errorMessage = emptyNameError
-                                            ProfileCreationResult.NameAlreadyExists ->
+                                            is ProfileCreationResult.Created -> {
+                                                haptics.confirm()
+                                                onDismiss()
+                                            }
+                                            ProfileCreationResult.EmptyName -> {
+                                                haptics.reject()
+                                                errorMessage = emptyNameError
+                                            }
+                                            ProfileCreationResult.NameAlreadyExists -> {
+                                                haptics.reject()
                                                 errorMessage = duplicateNameError
+                                            }
                                         }
                                     }
                                 }
@@ -480,10 +520,18 @@ private fun CreateProfileDialog(
                             viewModel.createProfile(name) { result ->
                                 isCreating = false
                                 when (result) {
-                                    is ProfileCreationResult.Created -> onDismiss()
-                                    ProfileCreationResult.EmptyName -> errorMessage = emptyNameError
-                                    ProfileCreationResult.NameAlreadyExists ->
+                                    is ProfileCreationResult.Created -> {
+                                        haptics.confirm()
+                                        onDismiss()
+                                    }
+                                    ProfileCreationResult.EmptyName -> {
+                                        haptics.reject()
+                                        errorMessage = emptyNameError
+                                    }
+                                    ProfileCreationResult.NameAlreadyExists -> {
+                                        haptics.reject()
                                         errorMessage = duplicateNameError
+                                    }
                                 }
                             }
                         }

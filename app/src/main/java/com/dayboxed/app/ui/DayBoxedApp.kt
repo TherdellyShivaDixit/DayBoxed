@@ -1,5 +1,13 @@
 package com.dayboxed.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dayboxed.app.R
+import com.dayboxed.app.ui.components.rememberHapticsManager
 import com.dayboxed.app.ui.screens.DiaryFeedScreen
 import com.dayboxed.app.ui.screens.LogComposerSheet
 import com.dayboxed.app.ui.screens.ProgressScreen
@@ -55,6 +64,7 @@ fun DayBoxedApp(
     val settingsState by viewModel.settingsState.collectAsStateWithLifecycle()
     val profiles by viewModel.allProfiles.collectAsStateWithLifecycle()
     val selectedProfileId by viewModel.selectedProfileId.collectAsStateWithLifecycle()
+    val haptics = rememberHapticsManager()
 
     val entriesByDate = remember(entries) { entries.associateBy { it.date } }
     val selectedProfile = profiles.firstOrNull { it.id == selectedProfileId }
@@ -101,7 +111,12 @@ fun DayBoxedApp(
                     val label = stringResource(tab.label)
                     NavigationBarItem(
                         selected = selected,
-                        onClick = { activeTab = tab },
+                        onClick = {
+                            if (activeTab != tab) {
+                                haptics.selection()
+                                activeTab = tab
+                            }
+                        },
                         icon = {
                             Icon(imageVector = tab.icon, contentDescription = label)
                         },
@@ -118,26 +133,39 @@ fun DayBoxedApp(
             }
         }
     ) { innerPadding ->
-        when (activeTab) {
-            DayBoxedTab.DIARY -> DiaryFeedScreen(
-                entries = entries,
-                memory = memory,
-                onEntryClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
-                modifier = Modifier.padding(innerPadding)
-            )
+        AnimatedContent(
+            targetState = activeTab,
+            transitionSpec = {
+                (slideInHorizontally(
+                    animationSpec = spring(stiffness = 700f, dampingRatio = 0.9f)
+                ) { it / 18 } + fadeIn(animationSpec = tween(160))) togetherWith
+                    (slideOutHorizontally(
+                        animationSpec = spring(stiffness = 700f, dampingRatio = 0.9f)
+                    ) { -it / 18 } + fadeOut(animationSpec = tween(120)))
+            },
+            label = "Main screen transition"
+        ) { visibleTab ->
+            when (visibleTab) {
+                DayBoxedTab.DIARY -> DiaryFeedScreen(
+                    entries = entries,
+                    memory = memory,
+                    onEntryClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
+                    modifier = Modifier.padding(innerPadding)
+                )
 
-            DayBoxedTab.PROGRESS -> ProgressScreen(
-                entries = entries,
-                trackers = selectedProfile?.dailyTrackers.orEmpty(),
-                onDateClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
-                modifier = Modifier.padding(innerPadding)
-            )
+                DayBoxedTab.PROGRESS -> ProgressScreen(
+                    entries = entries,
+                    trackers = selectedProfile?.dailyTrackers.orEmpty(),
+                    onDateClick = { dateStr -> composerDate = LocalDate.parse(dateStr) },
+                    modifier = Modifier.padding(innerPadding)
+                )
 
-            DayBoxedTab.SETTINGS -> SettingsScreen(
-                state = settingsState,
-                viewModel = viewModel,
-                modifier = Modifier.padding(innerPadding)
-            )
+                DayBoxedTab.SETTINGS -> SettingsScreen(
+                    state = settingsState,
+                    viewModel = viewModel,
+                    modifier = Modifier.padding(innerPadding)
+                )
+            }
         }
     }
 
