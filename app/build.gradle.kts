@@ -22,8 +22,8 @@ android {
     }
 
     signingConfigs {
-        getByName("debug").configure {
-            storeFile = file("app/dayboxed-debug.keystore")
+        getByName("debug") {
+            storeFile = file("dayboxed-debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
@@ -46,11 +46,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    compilerOptions {
-        freeCompilerOptions = ["languageVersion": "17", "target": "jvm"]
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
     }
@@ -59,6 +54,12 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 

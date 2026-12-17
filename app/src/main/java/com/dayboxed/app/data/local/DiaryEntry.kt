@@ -1,7 +1,6 @@
 package com.dayboxed.app.data.local
 
 import androidx.room.Entity
-import androidx.room.PrimaryKey
 
 /**
  * Represents a single daily diary log.
@@ -16,8 +15,8 @@ import androidx.room.PrimaryKey
     primaryKeys = ["profileId", "date"]
 )
 data class DiaryEntry(
-    @PrimaryKey val profileId: String,
-    @PrimaryKey val date: String,
+    val profileId: String,
+    val date: String,
     val note: String,
     val rating: Float,
     val createdAt: Long = System.currentTimeMillis(),

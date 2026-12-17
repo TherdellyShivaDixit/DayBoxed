@@ -304,7 +304,7 @@ class DayBoxedViewModel(
         private val repository: DiaryRepository,
         private val preferences: AppPreferences,
         private val appContext: Context,
-        application: Application
+        private val application: Application
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T {

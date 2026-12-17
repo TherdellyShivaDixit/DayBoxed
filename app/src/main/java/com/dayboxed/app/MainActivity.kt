@@ -40,7 +40,12 @@ class MainActivity : ComponentActivity() {
         val app = application as DayBoxedApplication
         viewModel = ViewModelProvider(
             this,
-            DayBoxedViewModel.Factory(app.repository, app.preferences, applicationContext)
+            DayBoxedViewModel.Factory(
+                app.repository,
+                app.preferences,
+                applicationContext,
+                app
+            )
         )[DayBoxedViewModel::class.java]
 
         requestNotificationPermissionIfNeeded()

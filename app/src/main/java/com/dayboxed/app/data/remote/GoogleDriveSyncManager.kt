@@ -95,10 +95,6 @@ class GoogleDriveSyncManager(private val context: Context) {
     private fun refreshToken(account: Account): String =
         GoogleAuthUtil.getToken(context, account, "oauth2:$DRIVE_FILE_SCOPE")
 
-    private fun clearToken(account: Account) {
-        GoogleAuthUtil.clearToken(context, account)
-    }
-
     suspend fun uploadBackup(entries: List<DiaryEntry>): DriveSyncResult = withContext(Dispatchers.IO) {
         val account = getLastSignedInAccount()
             ?: return@withContext DriveSyncResult.Error("Sign in with Gmail first to back up to Google Drive.")

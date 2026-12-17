@@ -21,12 +21,13 @@ class AlarmReceiver : BroadcastReceiver() {
             try {
                 val prefs = AppPreferences(context)
                 val dao = DayBoxedDatabase.getInstance(context).diaryDao()
+                val profileId = prefs.selectedProfileId
                 val today = LocalDate.now()
 
                 when (action) {
                     AlarmScheduler.ACTION_NIGHT_REMINDER -> {
                         if (prefs.remindersEnabled) {
-                            val todayLog = dao.getEntryByDate(today.toString())
+                            val todayLog = dao.getEntryByDate(profileId, today.toString())
                             if (todayLog == null) {
                                 NotificationHelper.showNightReminder(context, today)
                             }
@@ -36,7 +37,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmScheduler.ACTION_MORNING_FALLBACK -> {
                         if (prefs.remindersEnabled) {
                             val yesterday = today.minusDays(1)
-                            val yesterdayLog = dao.getEntryByDate(yesterday.toString())
+                            val yesterdayLog = dao.getEntryByDate(profileId, yesterday.toString())
                             if (yesterdayLog == null) {
                                 NotificationHelper.showMorningFallbackReminder(context, yesterday)
                             }
@@ -46,8 +47,12 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmScheduler.ACTION_MEMORY_ALERT -> {
                         if (prefs.memoryAlertEnabled) {
                             val monthDay = String.format("%02d-%02d", today.monthValue, today.dayOfMonth)
-                            val pastEntries = dao.getPastYearsOnThisDay(monthDay, today.year.toString())
-                            val todayEntry = dao.getEntryByDate(today.toString())
+                            val pastEntries = dao.getPastYearsOnThisDay(
+                                profileId,
+                                monthDay,
+                                today.year.toString()
+                            )
+                            val todayEntry = dao.getEntryByDate(profileId, today.toString())
                             val memory = MemoryEngine.computeOnThisDayMemory(pastEntries, todayEntry)
                             if (memory != null) {
                                 NotificationHelper.showOnThisDayMemoryNotification(context, memory, today)

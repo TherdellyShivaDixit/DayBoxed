@@ -33,7 +33,7 @@ class AppPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_BACKUP_ENABLED, value).apply()
 
     var selectedProfileId: String
-        get() = prefs.getString(KEY_SELECTED_PROFILE_ID, "personal")
+        get() = prefs.getString(KEY_SELECTED_PROFILE_ID, "personal") ?: "personal"
         set(value) {
             prefs.edit().putString(KEY_SELECTED_PROFILE_ID, value).apply()
             _selectedProfileIdFlow.value = value
